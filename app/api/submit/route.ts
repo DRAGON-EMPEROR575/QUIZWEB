@@ -1,21 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-
-export async function POST(request: NextRequest) {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return NextResponse.json({error:'Database is not configured'}, {status:503});
+import { requireUser } from '@/lib/server';
+export async function POST(req: NextRequest) {
+  const auth = await requireUser(req); if ('error' in auth) return auth.error;
   try {
-    const body = await request.json();
-    const answers = body?.answers;
-    if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return NextResponse.json({error:'Invalid submission'}, {status:400});
-    const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY);
-    const {data: quiz,error} = await supabase.from('quizzes').select('id,questions(id,correct_index)').eq('slug','calculus-demo').eq('published',true).single();
-    if(error || !quiz) return NextResponse.json({error:'Quiz unavailable'}, {status:404});
-    const questions = quiz.questions as {id:string;correct_index:number}[];
-    let score=0;
-    const correct:number[]=[];
-    questions.forEach((q,i)=>{ if(Number.isInteger(answers[q.id]) && answers[q.id]===q.correct_index){score++;correct.push(i+1);} });
-    const warningCount = Math.max(0,Math.min(100,Number(body.warning_count)||0));
-    await supabase.from('quiz_attempts').insert({quiz_id:quiz.id,score,total:questions.length,warning_count:warningCount,answers});
-    return NextResponse.json({score,total:questions.length,percentage:Math.round(score/questions.length*100),correct});
-  } catch { return NextResponse.json({error:'Unable to grade submission'}, {status:500}); }
+    const body = await req.json(); const answers = body?.answers; const quizId = body?.quiz_id;
+    if (!quizId || !answers || typeof answers !== 'object' || Array.isArray(answers)) return NextResponse.json({ error: 'Invalid submission.' }, { status: 400 });
+    const { data: quiz, error } = await auth.db.from('quizzes').select('id,questions(id,correct_index)').eq('id', quizId).eq('published', true).single();
+    if (error || !quiz) return NextResponse.json({ error: 'Quiz unavailable.' }, { status: 404 });
+    const questions = quiz.questions as { id: string; correct_index: number }[];
+    let score = 0; const correct: number[] = [];
+    questions.forEach((q, i) => { if (Number.isInteger(answers[q.id]) && answers[q.id] === q.correct_index) { score++; correct.push(i + 1); } });
+    const warningCount = Math.max(0, Math.min(100, Number(body.warning_count) || 0));
+    const { data: attempt, error: saveError } = await auth.db.from('quiz_attempts').insert({ user_id: auth.user.id, quiz_id: quiz.id, score, total: questions.length, warning_count: warningCount, answers }).select('id,created_at').single();
+    if (saveError) return NextResponse.json({ error: 'Could not save your result.' }, { status: 500 });
+    return NextResponse.json({ id: attempt.id, created_at: attempt.created_at, score, total: questions.length, percentage: Math.round(score / questions.length * 100), correct });
+  } catch { return NextResponse.json({ error: 'Unable to grade submission.' }, { status: 500 }); }
 }

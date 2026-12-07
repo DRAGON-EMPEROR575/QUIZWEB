@@ -1,138 +1,66 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ShieldCheck, Clock3, Layers3, ChevronLeft, ChevronRight, Flag, Maximize2, Sparkles, Trophy, RotateCcw, AlertTriangle } from 'lucide-react';
+import type { FormEvent } from 'react';
+import { createClient, Session } from '@supabase/supabase-js';
+import { ArrowRight, ShieldCheck, Clock3, Layers3, ChevronLeft, ChevronRight, Flag, Sparkles, Trophy, LogOut, History, Users, PlusCircle, AlertTriangle, BookOpen, GraduationCap } from 'lucide-react';
 
 type Question = { id: string; prompt: string; options: string[] };
-type QuizPayload = { title: string; duration_minutes: number; questions: Question[] };
-type Result = { score: number; total: number; percentage: number; correct: number[] };
-
-const fallback: QuizPayload = {
-  title: 'Calculus · Foundation Trial',
-  duration_minutes: 30,
-  questions: [
-    {id:'q1',prompt:'What is the derivative of f(x) = x³?',options:['3x²','x²','3x','x⁴/4']},
-    {id:'q2',prompt:'Evaluate the limit: limₓ→₂ (x² − 4)/(x − 2).',options:['2','4','0','Does not exist']},
-    {id:'q3',prompt:'What is the derivative of sin(x)?',options:['−cos(x)','cos(x)','−sin(x)','tan(x)']},
-    {id:'q4',prompt:'Evaluate ∫ 2x dx.',options:['2x² + C','x² + C','x + C','2 + C']},
-    {id:'q5',prompt:'If f(x) = eˣ, what is f′(x)?',options:['xeˣ⁻¹','eˣ','ln(x)','1/eˣ']},
-    {id:'q6',prompt:'What is the slope of y = 5x − 7?',options:['−7','5','7','−5']},
-    {id:'q7',prompt:'Differentiate f(x) = ln(x), for x > 0.',options:['x','ln(x)/x','1/x','eˣ']},
-    {id:'q8',prompt:'Evaluate limₓ→₀ sin(x)/x.',options:['0','∞','−1','1']},
-    {id:'q9',prompt:'What is the derivative of cos(x)?',options:['sin(x)','−sin(x)','−cos(x)','sec²(x)']},
-    {id:'q10',prompt:'Find ∫₀² x dx.',options:['4','1','2','8']},
-    {id:'q11',prompt:'If f(x) = x² + 3x, find f′(2).',options:['5','7','4','10']},
-    {id:'q12',prompt:'Which rule is used to differentiate f(x)g(x)?',options:['Chain rule','Product rule','Quotient rule','Power rule']},
-    {id:'q13',prompt:'Differentiate (3x + 1)⁴.',options:['4(3x + 1)³','12(3x + 1)³','3(3x + 1)³','12(3x + 1)⁴']},
-    {id:'q14',prompt:'Evaluate ∫ cos(x) dx.',options:['−sin(x) + C','tan(x) + C','sin(x) + C','−cos(x) + C']},
-    {id:'q15',prompt:'At a local maximum of a differentiable function, which condition is necessary?',options:['f(x) = 0','f′(x) = 0','f″(x) = 0 always','f′(x) = 1']},
-    {id:'q16',prompt:'Differentiate f(x) = 1/x.',options:['1/x²','−1/x²','−x²','ln(x)']},
-    {id:'q17',prompt:'Evaluate ∫ 3x² dx.',options:['6x + C','x³ + C','3x³ + C','x² + C']},
-    {id:'q18',prompt:'What does the definite integral generally represent geometrically?',options:['Slope at a point','Area with sign between curve and axis','Instantaneous rate','A tangent line']},
-    {id:'q19',prompt:'If f′(x) > 0 throughout an interval, f is:',options:['Decreasing','Constant','Increasing','At a maximum']},
-    {id:'q20',prompt:'Differentiate f(x) = x² sin(x).',options:['2x cos(x)','x² cos(x)','2x sin(x) + x² cos(x)','2x sin(x) − x² cos(x)']}
-  ]
-};
+type Quiz = { id: string; slug: string; title: string; duration_minutes: number; questions: Question[]; created_at?: string };
+type Profile = { id: string; full_name: string; email: string; role: 'admin' | 'student' };
+type Attempt = { id: string; user_id: string; quiz_id: string; score: number; total: number; warning_count: number; created_at: string; quizzes?: { title: string } | null; profiles?: { full_name: string; email: string } | null };
+const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://example.supabase.co', process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'missing-anon-key');
 
 export default function Home() {
-  const [quiz,setQuiz] = useState<QuizPayload>(fallback);
+  const [session,setSession] = useState<Session|null>(null);
+  const [profile,setProfile] = useState<Profile|null>(null);
+  const [authMode,setAuthMode] = useState<'login'|'signup'>('login');
+  const [email,setEmail] = useState(''); const [password,setPassword] = useState(''); const [fullName,setFullName] = useState('');
+  const [authBusy,setAuthBusy] = useState(false);
+  const [quizzes,setQuizzes] = useState<Quiz[]>([]); const [history,setHistory] = useState<Attempt[]>([]); const [users,setUsers] = useState<Profile[]>([]);
+  const [activeQuiz,setActiveQuiz] = useState<Quiz|null>(null);
   const [phase,setPhase] = useState<'home'|'quiz'|'result'>('home');
-  const [answers,setAnswers] = useState<Record<string,number>>({});
-  const [index,setIndex] = useState(0);
-  const [seconds,setSeconds] = useState(30*60);
-  const [warnings,setWarnings] = useState(0);
-  const [result,setResult] = useState<Result|null>(null);
-  const [loading,setLoading] = useState(false);
-  const [notice,setNotice] = useState('');
-  const [fullscreen,setFullscreen] = useState(false);
+  const [answers,setAnswers] = useState<Record<string,number>>({}); const [index,setIndex] = useState(0); const [seconds,setSeconds] = useState(0); const [warnings,setWarnings] = useState(0); const [result,setResult] = useState<any>(null);
+  const [notice,setNotice] = useState(''); const [busy,setBusy] = useState(false);
+  const [newTitle,setNewTitle] = useState(''); const [newDuration,setNewDuration] = useState('30'); const [questionsJson,setQuestionsJson] = useState(''); const [publishNow,setPublishNow] = useState(true);
+  const token = session?.access_token;
+  const current = activeQuiz?.questions[index];
+  const timeLabel = useMemo(()=>`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`,[seconds]);
 
-  useEffect(() => {
-    fetch('/api/quiz').then(r=>r.ok?r.json():null).then(data=>{ if(data?.questions?.length) {setQuiz(data);setSeconds(data.duration_minutes*60);} }).catch(()=>{});
-  }, []);
-
-  useEffect(() => {
-    if(phase !== 'quiz') return;
-    const timer = window.setInterval(()=>setSeconds(s=>{ if(s<=1){window.clearInterval(timer); return 0;} return s-1;}),1000);
-    return ()=>window.clearInterval(timer);
-  },[phase]);
-
-  useEffect(() => {
-    if(phase==='quiz' && seconds===0 && !loading) submitQuiz();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[seconds,phase]);
-
-  useEffect(() => {
-    if(phase!=='quiz') return;
-    const onVisibility=()=>{ if(document.hidden) setWarnings(w=>w+1); };
-    const onBlur=()=>setWarnings(w=>w+1);
-    document.addEventListener('visibilitychange',onVisibility);
-    window.addEventListener('blur',onBlur);
-    return ()=>{document.removeEventListener('visibilitychange',onVisibility);window.removeEventListener('blur',onBlur);};
-  },[phase]);
-
-  useEffect(() => {
-    if(phase!=='quiz') return;
-    const stop=(e:KeyboardEvent)=>{ if((e.ctrlKey||e.metaKey)&&['c','v','x','a','u','s','p'].includes(e.key.toLowerCase())) e.preventDefault(); };
-    const context=(e:MouseEvent)=>e.preventDefault();
-    document.addEventListener('keydown',stop);
-    document.addEventListener('contextmenu',context);
-    return ()=>{document.removeEventListener('keydown',stop);document.removeEventListener('contextmenu',context);};
-  },[phase]);
-
-  const current=quiz.questions[index];
-  const answered=Object.keys(answers).length;
-  const timeLabel=useMemo(()=>`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`,[seconds]);
-
-  async function startQuiz(){
-    setAnswers({});setIndex(0);setWarnings(0);setResult(null);setPhase('quiz');
-    try { if(document.documentElement.requestFullscreen){await document.documentElement.requestFullscreen();setFullscreen(true);} } catch { setNotice('Fullscreen is unavailable in this browser.'); }
+  async function api(path:string, init:RequestInit={}) { const res = await fetch(path,{...init,headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`,...(init.headers||{})}}); const data=await res.json().catch(()=>({})); if(!res.ok) throw new Error(data.error||'Request failed'); return data; }
+  async function refreshDashboard(s:Session) {
+    const headers={Authorization:`Bearer ${s.access_token}`};
+    const me=await fetch('/api/me',{headers}).then(r=>r.json()); if(!me.profile) throw new Error(me.error||'Could not load your profile.'); setProfile(me.profile);
+    const [quizData,historyData]=await Promise.all([fetch('/api/quiz',{headers}).then(r=>r.json()),fetch('/api/history',{headers}).then(r=>r.json())]);
+    if(quizData.error) throw new Error(quizData.error); if(historyData.error) throw new Error(historyData.error);
+    setQuizzes(quizData.quizzes||[]); setHistory(historyData.attempts||[]);
+    if(me.profile.role==='admin'){const ud=await fetch('/api/admin/users',{headers}).then(r=>r.json());setUsers(ud.users||[]);}
   }
+  useEffect(()=>{
+    supabase.auth.getSession().then(async ({data})=>{setSession(data.session); if(data.session) try{await refreshDashboard(data.session)}catch(e:any){setNotice(e.message)}});
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>{setSession(next); if(!next){setProfile(null);setHistory([]);setQuizzes([]);setUsers([]);}});
+    return ()=>subscription.unsubscribe();
+  },[]);
+  useEffect(()=>{if(!session)return; refreshDashboard(session).catch((e:any)=>setNotice(e.message));},[session?.access_token]);
+  useEffect(()=>{if(phase!=='quiz')return;const timer=window.setInterval(()=>setSeconds(s=>Math.max(0,s-1)),1000);return()=>window.clearInterval(timer)},[phase]);
+  useEffect(()=>{if(phase==='quiz'&&seconds===0&&!busy)submitQuiz()},[seconds,phase]);
+  useEffect(()=>{if(phase!=='quiz')return;const vis=()=>{if(document.hidden)setWarnings(w=>w+1)};const blur=()=>setWarnings(w=>w+1);document.addEventListener('visibilitychange',vis);window.addEventListener('blur',blur);const stop=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&['c','v','x','a','u','s','p'].includes(e.key.toLowerCase()))e.preventDefault()};const context=(e:MouseEvent)=>e.preventDefault();document.addEventListener('keydown',stop);document.addEventListener('contextmenu',context);return()=>{document.removeEventListener('visibilitychange',vis);window.removeEventListener('blur',blur);document.removeEventListener('keydown',stop);document.removeEventListener('contextmenu',context)}},[phase]);
 
-  async function submitQuiz(){
-    if(loading || phase!=='quiz') return;
-    setLoading(true);
-    try {
-      const response=await fetch('/api/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({answers,warning_count:warnings})});
-      if(response.ok){const data=await response.json();setResult(data);}
-      else setResult({score:0,total:quiz.questions.length,percentage:0,correct:[]});
-    } catch { setNotice('Could not reach the grading server. Check your Supabase setup.'); setLoading(false); return; }
-    setLoading(false);setPhase('result');
-    if(document.fullscreenElement) await document.exitFullscreen().catch(()=>{});
-  }
+  async function authenticate(e:FormEvent){e.preventDefault();setAuthBusy(true);setNotice('');try{if(authMode==='signup'){const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:fullName}}});if(error)throw error;if(!data.session){setNotice('Account created. Check your email to confirm the account, then sign in.');setAuthMode('login')}else{setSession(data.session);await refreshDashboard(data.session)}}else{const {data,error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;setSession(data.session);await refreshDashboard(data.session)}}catch(e:any){setNotice(e.message||'Sign-in failed.')}finally{setAuthBusy(false)}}
+  async function logout(){await supabase.auth.signOut();setSession(null);setProfile(null);setPhase('home');setActiveQuiz(null);setNotice('You have signed out.');}
+  async function startQuiz(q:Quiz){setBusy(true);setNotice('');try{const data=await api(`/api/quiz?slug=${encodeURIComponent(q.slug)}`);const fresh=data.quizzes?.[0];if(!fresh)throw new Error('This quiz is no longer available.');setActiveQuiz(fresh);setAnswers({});setIndex(0);setWarnings(0);setResult(null);setSeconds(fresh.duration_minutes*60);setPhase('quiz');try{await document.documentElement.requestFullscreen()}catch{}}catch(e:any){setNotice(e.message)}finally{setBusy(false)}}
+  async function submitQuiz(){if(busy||phase!=='quiz'||!activeQuiz)return;setBusy(true);try{const data=await api('/api/submit',{method:'POST',body:JSON.stringify({quiz_id:activeQuiz.id,answers,warning_count:warnings})});setResult(data);setPhase('result');if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{});await refreshDashboard(session!)}catch(e:any){setNotice(e.message);setBusy(false);return}setBusy(false)}
+  async function createQuiz(e:FormEvent){e.preventDefault();setNotice('');try{let parsed=JSON.parse(questionsJson);if(!Array.isArray(parsed))throw new Error('Questions must be a JSON array.');const data=await api('/api/admin/quizzes',{method:'POST',body:JSON.stringify({title:newTitle,duration_minutes:Number(newDuration),questions:parsed,published:publishNow})});setNotice(`Quiz created successfully (${data.quiz_id}).`);setNewTitle('');setQuestionsJson('');await refreshDashboard(session!)}catch(e:any){setNotice(e.message)}}
 
-  if(phase==='quiz' && current) return <main className="exam-shell">
-    <header className="exam-top"><Brand compact/><div className="exam-meta"><span><Clock3 size={16}/>{timeLabel}</span><span><ShieldCheck size={16}/>Secure session</span></div></header>
-    <div className="exam-layout">
-      <section className="question-panel">
-        <div className="question-kicker"><span>CALCULUS / FOUNDATION TRIAL</span><span>QUESTION {String(index+1).padStart(2,'0')} OF {quiz.questions.length}</span></div>
-        <div className="progress-track"><div style={{width:`${((index+1)/quiz.questions.length)*100}%`}}/></div>
-        <div className="question-content">
-          <div className="eyebrow">YOUR CHALLENGE</div>
-          <h1>{current.prompt}</h1>
-          <div className="answer-list">{current.options.map((option,i)=><button key={i} onClick={()=>setAnswers(a=>({...a,[current.id]:i}))} className={`answer-option ${answers[current.id]===i?'selected':''}`}><span className="option-letter">{String.fromCharCode(65+i)}</span><span>{option}</span><span className="option-check">{answers[current.id]===i?'✓':''}</span></button>)}</div>
-        </div>
-        <div className="question-footer"><button className="text-button" disabled={index===0} onClick={()=>setIndex(i=>i-1)}><ChevronLeft size={17}/> Previous</button><span>{answered} / {quiz.questions.length} answered</span>{index===quiz.questions.length-1?<button className="primary-button" onClick={submitQuiz} disabled={loading}>{loading?'Submitting…':'Submit exam'} <Flag size={16}/></button>:<button className="primary-button" onClick={()=>setIndex(i=>i+1)}>Next question <ChevronRight size={17}/></button>}</div>
-      </section>
-      <aside className="exam-sidebar"><div className="sidebar-card"><div className="eyebrow">QUESTION MAP</div><div className="question-grid">{quiz.questions.map((q,i)=><button key={q.id} onClick={()=>setIndex(i)} className={`${index===i?'active':''} ${answers[q.id]!==undefined?'done':''}`}>{i+1}</button>)}</div><div className="legend"><span><i className="dot current"/>Current</span><span><i className="dot done-dot"/>Answered</span></div></div><div className="integrity-card"><ShieldCheck size={19}/><div><b>Integrity monitor</b><p>{warnings===0?'No focus changes detected':`${warnings} focus change${warnings===1?'':'s'} detected`}</p></div></div><button className="finish-link" onClick={submitQuiz}>Finish and submit <ArrowRight size={15}/></button></aside>
-    </div>
-    {notice&&<div className="toast">{notice}</div>}
-    <style jsx global>{`.exam-shell,.exam-shell *{user-select:none;-webkit-user-select:none}`}</style>
-  </main>;
+  if(!session||!profile) return <main className="auth-page"><div className="auth-backdrop"/><section className="auth-card"><div className="auth-brand"><DragonMark/><span><b>R — DRAGON</b><small>THE ARENA OF KNOWLEDGE</small></span></div><img className="rit-logo" src="https://dreamzmarketing.in/wp-content/uploads/2023/03/Frame-7-1.png" alt="Ramco Institute of Technology emblem and wordmark"/><div className="eyebrow">STUDENT & ADMIN PORTAL</div><h1>{authMode==='login'?'Welcome back.':'Create your account.'}</h1><p className="auth-intro">Sign in to take newly published quizzes and keep your personal score history.</p><form onSubmit={authenticate} className="auth-form">{authMode==='signup'&&<label>Full name<input required value={fullName} onChange={e=>setFullName(e.target.value)} placeholder="Your full name"/></label>}<label>Email address<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input required minLength={6} type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 6 characters"/></label><button className="primary-button wide" disabled={authBusy}>{authBusy?'Please wait…':authMode==='login'?'Sign in':'Create account'} <ArrowRight size={16}/></button></form><button className="switch-auth" onClick={()=>setAuthMode(m=>m==='login'?'signup':'login')}>{authMode==='login'?"New here? Create a student account":"Already registered? Sign in"}</button>{notice&&<div className="auth-notice"><AlertTriangle size={15}/>{notice}</div>}<div className="college-credit">RAMCO INSTITUTE OF TECHNOLOGY · RAJAPALAYAM</div></section></main>;
 
-  if(phase==='result') return <main className="result-shell"><Brand/><div className="result-card"><div className="result-icon"><Trophy size={34}/></div><div className="eyebrow">EXAM COMPLETE</div><h1>Your result is in.</h1><div className="score">{result?.percentage ?? 0}<small>%</small></div><p className="result-sub">{result?.score ?? 0} correct answers out of {result?.total ?? quiz.questions.length}</p><div className="result-stats"><div><b>{result?.score ?? 0}</b><span>Correct</span></div><div><b>{(result?.total ?? quiz.questions.length)-(result?.score ?? 0)}</b><span>Incorrect / skipped</span></div><div><b>{warnings}</b><span>Focus changes</span></div></div><button className="primary-button wide" onClick={()=>{setPhase('home');setNotice('')}}><RotateCcw size={16}/> Return to arena</button></div><p className="footnote">R — DRAGON · KNOWLEDGE IS YOUR ARENA</p></main>;
+  if(phase==='quiz'&&activeQuiz&&current) return <main className="exam-shell"><header className="exam-top"><Brand compact/><div className="exam-meta"><span><Clock3 size={16}/>{timeLabel}</span><span><ShieldCheck size={16}/> Focus monitor</span></div></header><div className="exam-layout"><section className="question-panel"><div className="question-kicker"><span>{activeQuiz.title.toUpperCase()}</span><span>QUESTION {index+1} OF {activeQuiz.questions.length}</span></div><div className="progress-track"><div style={{width:`${((index+1)/activeQuiz.questions.length)*100}%`}}/></div><div className="question-content"><div className="eyebrow">YOUR CHALLENGE</div><h1>{current.prompt}</h1><div className="answer-list">{current.options.map((o,i)=><button key={i} onClick={()=>setAnswers(a=>({...a,[current.id]:i}))} className={`answer-option ${answers[current.id]===i?'selected':''}`}><span className="option-letter">{String.fromCharCode(65+i)}</span><span>{o}</span><span className="option-check">{answers[current.id]===i?'✓':''}</span></button>)}</div></div><div className="question-footer"><button className="text-button" disabled={index===0} onClick={()=>setIndex(i=>i-1)}><ChevronLeft size={17}/> Previous</button><span>{Object.keys(answers).length} / {activeQuiz.questions.length} answered</span>{index===activeQuiz.questions.length-1?<button className="primary-button" onClick={submitQuiz} disabled={busy}>{busy?'Submitting…':'Submit quiz'} <Flag size={16}/></button>:<button className="primary-button" onClick={()=>setIndex(i=>i+1)}>Next question <ChevronRight size={17}/></button>}</div></section><aside className="exam-sidebar"><div className="sidebar-card"><div className="eyebrow">QUESTION MAP</div><div className="question-grid">{activeQuiz.questions.map((q,i)=><button key={q.id} onClick={()=>setIndex(i)} className={`${index===i?'active':''} ${answers[q.id]!==undefined?'done':''}`}>{i+1}</button>)}</div><div className="legend"><span><i className="dot current"/>Current</span><span><i className="dot done-dot"/>Answered</span></div></div><div className="integrity-card"><ShieldCheck size={19}/><div><b>Integrity monitor</b><p>{warnings===0?'No focus changes detected':`${warnings} focus changes detected`} · External devices cannot be detected</p></div></div><button className="finish-link" onClick={submitQuiz}>Finish and submit <ArrowRight size={15}/></button></aside></div>{notice&&<div className="toast">{notice}</div>}<style jsx global>{`.exam-shell,.exam-shell *{user-select:none;-webkit-user-select:none}`}</style></main>;
 
-  return <main className="landing">
-    <nav className="navbar"><Brand/><div className="nav-center"><span>THE ARENA</span><span>HOW IT WORKS</span><span>ABOUT R</span></div><a className="nav-cta" href="#demo">Explore demo <ArrowRight size={15}/></a></nav>
-    <section className="hero">
-      <div className="hero-copy"><div className="pill"><span className="pulse"/> THE NEXT GENERATION OF QUIZZING</div><h1>Knowledge is<br/>your <em>arena.</em></h1><p className="hero-desc">Enter a focused world built for curiosity, challenge and clarity. Prove what you know — one question at a time.</p><div className="hero-actions"><button className="primary-button" onClick={()=>document.getElementById('demo')?.scrollIntoView({behavior:'smooth'})}>Enter the arena <ArrowRight size={17}/></button><span className="micro-note"><ShieldCheck size={15}/> Focus-first experience</span></div><div className="hero-proof"><div className="proof-item"><b>20</b><span>Curated questions</span></div><div className="proof-item"><b>30<span>m</span></b><span>Demo duration</span></div><div className="proof-item"><b>01</b><span>Focused mission</span></div></div></div>
-      <div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="dragon-emblem"><DragonMark large/></div><div className="floating-tag tag-top"><Sparkles size={14}/> THINK BEYOND</div><div className="floating-tag tag-bottom"><span className="tiny-dot"/> THE DRAGON AWAKENS</div><div className="art-glow"/></div>
-    </section>
-    <section className="demo-section" id="demo"><div className="section-heading"><div><div className="eyebrow">THE FIRST CHALLENGE</div><h2>Start with the <em>fundamentals.</em></h2></div><p>A 20-question Calculus trial. Built to test understanding, not just memory.</p></div><div className="demo-card"><div className="demo-left"><div className="demo-symbol">∫</div><div className="eyebrow">SUBJECT / MATHEMATICS</div><h3>Calculus</h3><p>Limits, derivatives, integrals and the ideas that connect them.</p><div className="tag-row"><span>FOUNDATION</span><span>20 QUESTIONS</span><span>30 MINUTES</span></div></div><div className="demo-right"><div className="demo-stat"><Layers3/><b>20</b><span>Questions</span></div><div className="demo-stat"><Clock3/><b>30:00</b><span>Time limit</span></div><div className="demo-stat"><ShieldCheck/><b>Focus</b><span>Integrity monitor</span></div><button className="primary-button start-button" onClick={startQuiz}>Start the quiz <ArrowRight size={17}/></button></div></div></section>
-    <section className="features"><div className="eyebrow">BUILT FOR FOCUS</div><h2>A smarter way to <em>prove it.</em></h2><div className="feature-grid"><div><ShieldCheck/><b>Focus signals</b><p>Tab and window focus changes are recorded during the attempt.</p></div><div><Clock3/><b>Time discipline</b><p>A clear countdown keeps the challenge moving.</p></div><div><Layers3/><b>One step at a time</b><p>Navigate questions with a clean, distraction-light layout.</p></div></div></section>
-    <footer><Brand compact/><span>© 2026 R — DRAGON. BUILT FOR THE CURIOUS.</span><span>KNOWLEDGE IS YOUR ARENA.</span></footer>
-    {notice&&<div className="toast"><AlertTriangle size={15}/>{notice}</div>}
-  </main>;
+  if(phase==='result'&&result) return <main className="result-shell"><Brand/><div className="result-card"><div className="result-icon"><Trophy size={34}/></div><div className="eyebrow">RESULT SAVED TO YOUR ACCOUNT</div><h1>Quiz complete.</h1><div className="score">{result.percentage}<small>%</small></div><p className="result-sub">{result.score} correct answers out of {result.total}</p><div className="result-stats"><div><b>{result.score}</b><span>Correct</span></div><div><b>{result.total-result.score}</b><span>Incorrect / skipped</span></div><div><b>{warnings}</b><span>Focus changes</span></div></div><button className="primary-button wide" onClick={()=>{setPhase('home');setActiveQuiz(null)}}>Return to dashboard <ArrowRight size={16}/></button></div><p className="footnote">R — DRAGON · KNOWLEDGE IS YOUR ARENA</p></main>;
+
+  return <main className="dashboard"><nav className="navbar"><Brand/><div className="rit-nav"><img className="rit-logo-small" src="https://dreamzmarketing.in/wp-content/uploads/2023/03/Frame-7-1.png" alt="RIT logo"/><span>RAMCO INSTITUTE OF TECHNOLOGY</span></div><div className="user-nav"><span>{profile.full_name||profile.email} {profile.role==='admin'&&<b className="admin-pill">ADMIN</b>}</span><button className="logout-button" onClick={logout}><LogOut size={15}/> Sign out</button></div></nav><section className="campus-hero"><img src="https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Entrance_Main_Building_RIT_Rajapalayam_Aug24_A7CR_02048.jpg/1280px-Entrance_Main_Building_RIT_Rajapalayam_Aug24_A7CR_02048.jpg" alt="Entrance view of Ramco Institute of Technology campus"/><div className="campus-overlay"/><div className="campus-copy"><div className="pill"><GraduationCap size={14}/> RAMCO INSTITUTE OF TECHNOLOGY</div><h1>Welcome to your<br/><em>knowledge arena.</em></h1><p>Take your quizzes, track your progress, and build your record — one challenge at a time.</p></div><div className="campus-caption">RAMCO INSTITUTE OF TECHNOLOGY · RAJAPALAYAM</div></section><section className="dashboard-content"><div className="section-heading"><div><div className="eyebrow">YOUR LEARNING SPACE</div><h2>Published <em>quizzes.</em></h2></div><p>Only published quizzes appear here. Your results are saved to your account.</p></div>{notice&&<div className="dashboard-notice"><AlertTriangle size={15}/>{notice}</div>}<div className="quiz-cards">{quizzes.length?quizzes.map(q=><article className="quiz-tile" key={q.id}><div className="quiz-tile-icon">∫</div><div className="eyebrow">MATHEMATICS / QUIZ</div><h3>{q.title}</h3><p>{q.questions.length} questions · {q.duration_minutes} minutes</p><button className="primary-button" onClick={()=>startQuiz(q)} disabled={busy}>Start quiz <ArrowRight size={15}/></button></article>):<div className="empty-card">No published quizzes yet. Check back when your administrator publishes one.</div>}</div><div className="history-heading"><div><div className="eyebrow">PERSONAL RECORD</div><h2><History size={22}/> Your quiz history</h2></div><span>{history.length} attempts</span></div><div className="table-wrap"><table><thead><tr><th>Quiz</th><th>Date</th><th>Score</th><th>Result</th><th>Focus changes</th></tr></thead><tbody>{history.length?history.map(a=><tr key={a.id}><td>{a.quizzes?.title||'Quiz'}</td><td>{new Date(a.created_at).toLocaleString()}</td><td>{a.score}/{a.total}</td><td><b className="score-chip">{Math.round(a.score/a.total*100)}%</b></td><td>{a.warning_count}</td></tr>):<tr><td colSpan={5} className="empty-cell">Your completed quizzes will appear here.</td></tr>}</tbody></table></div>
+    {profile.role==='admin'&&<section className="admin-area"><div className="history-heading"><div><div className="eyebrow">OWNER CONSOLE</div><h2><ShieldCheck size={22}/> Administrator dashboard</h2></div><span className="admin-pill">ADMIN ACCESS</span></div><div className="admin-summary"><div><Users/><b>{users.length}</b><span>Registered users</span></div><div><History/><b>{history.length}</b><span>Attempts shown</span></div><div><BookOpen/><b>{quizzes.length}</b><span>Published quizzes</span></div></div><div className="admin-columns"><form className="create-quiz-form" onSubmit={createQuiz}><h3><PlusCircle size={18}/> Publish a new quiz</h3><label>Quiz title<input required value={newTitle} onChange={e=>setNewTitle(e.target.value)} placeholder="e.g. Unit 2 — Calculus"/></label><label>Duration (minutes)<input required type="number" min="1" max="240" value={newDuration} onChange={e=>setNewDuration(e.target.value)}/></label><label>Questions JSON<textarea required rows={10} value={questionsJson} onChange={e=>setQuestionsJson(e.target.value)} placeholder={'[\n  {"prompt":"Question text","options":["A","B","C","D"],"correct_index":1}\n]'}/></label><label className="publish-toggle"><input type="checkbox" checked={publishNow} onChange={e=>setPublishNow(e.target.checked)}/> Publish immediately</label><button className="primary-button" type="submit">Create quiz <ArrowRight size={15}/></button><p className="admin-help">Each question needs four options. correct_index is zero-based: 0 = A, 1 = B, 2 = C, 3 = D.</p></form><div className="admin-data"><h3><Users size={18}/> Student accounts</h3><div className="admin-table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead><tbody>{users.map(u=><tr key={u.id}><td>{u.full_name||'—'}</td><td>{u.email}</td><td>{u.role}</td></tr>)}</tbody></table></div><h3 className="all-attempts-title"><History size={18}/> All student attempts</h3><div className="admin-table-wrap"><table><thead><tr><th>Student</th><th>Quiz</th><th>Mark</th><th>Date</th></tr></thead><tbody>{history.map(a=><tr key={a.id}><td>{a.profiles?.full_name||a.profiles?.email||'Student'}</td><td>{a.quizzes?.title||'Quiz'}</td><td>{a.score}/{a.total}</td><td>{new Date(a.created_at).toLocaleDateString()}</td></tr>)}</tbody></table></div></div></div></section>}
+  </section><footer className="dashboard-footer"><Brand compact/><span>© 2026 R — DRAGON · RAMCO INSTITUTE OF TECHNOLOGY</span><span>Campus image: Timothy A. Gonsalves / Wikimedia Commons, CC BY-SA 4.0</span></footer></main>;
 }
-
 function Brand({compact=false}:{compact?:boolean}){return <div className={`brand ${compact?'compact':''}`}><DragonMark/><span><b>R</b><small>DRAGON</small></span></div>}
-function DragonMark({large=false}:{large?:boolean}){return <img className={large?'dragon-mark large':'dragon-mark'} src="/dragon-emblem.png" alt="Royal dragon wrapped around the letter R" />}
+function DragonMark(){return <img className="dragon-mark" src="/dragon-emblem.png" alt="Royal dragon wrapped around the letter R"/>}

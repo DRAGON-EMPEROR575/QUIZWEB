@@ -1,5 +1,32 @@
--- Run this in the Supabase SQL Editor.
+-- R — DRAGON / Supabase setup
+-- Run once in Supabase SQL Editor. Authentication is handled by Supabase Auth.
 create extension if not exists pgcrypto;
+
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  full_name text not null default '',
+  email text not null default '',
+  role text not null default 'student' check (role in ('student','admin')),
+  created_at timestamptz not null default now()
+);
+
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles(id, full_name, email)
+  values (new.id, coalesce(new.raw_user_meta_data->>'full_name',''), coalesce(new.email,''))
+  on conflict (id) do update set email = excluded.email;
+  return new;
+end;
+$$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+for each row execute procedure public.handle_new_user();
+
+-- Backfill profiles for accounts that existed before this trigger was installed.
+insert into public.profiles(id, full_name, email)
+select id, coalesce(raw_user_meta_data->>'full_name',''), coalesce(email,'') from auth.users
+on conflict (id) do update set email = excluded.email;
 
 create table if not exists public.quizzes (
   id uuid primary key default gen_random_uuid(),
@@ -9,7 +36,6 @@ create table if not exists public.quizzes (
   published boolean not null default false,
   created_at timestamptz not null default now()
 );
-
 create table if not exists public.questions (
   id text primary key,
   quiz_id uuid not null references public.quizzes(id) on delete cascade,
@@ -19,7 +45,6 @@ create table if not exists public.questions (
   position int not null,
   created_at timestamptz not null default now()
 );
-
 create table if not exists public.quiz_attempts (
   id uuid primary key default gen_random_uuid(),
   quiz_id uuid not null references public.quizzes(id),
@@ -29,44 +54,49 @@ create table if not exists public.quiz_attempts (
   answers jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
+-- Safe upgrades for an earlier R — DRAGON database.
+alter table public.quiz_attempts add column if not exists user_id uuid references auth.users(id) on delete cascade;
+create index if not exists quiz_attempts_user_created_idx on public.quiz_attempts(user_id, created_at desc);
 
+alter table public.profiles enable row level security;
 alter table public.quizzes enable row level security;
 alter table public.questions enable row level security;
 alter table public.quiz_attempts enable row level security;
--- No public policies: all reads/grading are performed by the server API using service role.
--- Never expose SUPABASE_SERVICE_ROLE_KEY in NEXT_PUBLIC_* variables.
+-- The application uses a server-only service role after validating each user's Supabase Auth token.
+-- Never expose SUPABASE_SERVICE_ROLE_KEY in a NEXT_PUBLIC_ variable.
 
 insert into public.quizzes(slug,title,duration_minutes,published)
-values('calculus-demo','Calculus · Foundation Trial',30,true)
-on conflict(slug) do update set title=excluded.title,duration_minutes=excluded.duration_minutes,published=excluded.published;
+values('rit-multiple-integrals','Multiple Integrals & Coordinate Systems',30,true)
+on conflict(slug) do update set title=excluded.title,duration_minutes=excluded.duration_minutes,published=true;
+-- Retire the earlier generic calculus demo so students only see the RIT quiz set.
+update public.quizzes set published=false where slug='calculus-demo';
 
--- Seed questions are the same 20-question demo shown in the app.
-with q as (select id from public.quizzes where slug='calculus-demo')
+with quiz as (select id from public.quizzes where slug='rit-multiple-integrals')
 insert into public.questions(id,quiz_id,prompt,options,correct_index,position)
-select v.id,q.id,v.prompt,v.options::jsonb,v.answer,v.pos
-from q cross join (values
-('q1','What is the derivative of f(x) = x³?','["3x²","x²","3x","x⁴/4"]',0,1),
-('q2','Evaluate the limit: limₓ→₂ (x² − 4)/(x − 2).','["2","4","0","Does not exist"]',1,2),
-('q3','What is the derivative of sin(x)?','["−cos(x)","cos(x)","−sin(x)","tan(x)"]',1,3),
-('q4','Evaluate ∫ 2x dx.','["2x² + C","x² + C","x + C","2 + C"]',1,4),
-('q5','If f(x) = eˣ, what is f′(x)?','["xeˣ⁻¹","eˣ","ln(x)","1/eˣ"]',1,5),
-('q6','What is the slope of y = 5x − 7?','["−7","5","7","−5"]',1,6),
-('q7','Differentiate f(x) = ln(x), for x > 0.','["x","ln(x)/x","1/x","eˣ"]',2,7),
-('q8','Evaluate limₓ→₀ sin(x)/x.','["0","∞","−1","1"]',3,8),
-('q9','What is the derivative of cos(x)?','["sin(x)","−sin(x)","−cos(x)","sec²(x)"]',1,9),
-('q10','Find ∫₀² x dx.','["4","1","2","8"]',2,10),
-('q11','If f(x) = x² + 3x, find f′(2).','["5","7","4","10"]',1,11),
-('q12','Which rule is used to differentiate f(x)g(x)?','["Chain rule","Product rule","Quotient rule","Power rule"]',1,12),
-('q13','Differentiate (3x + 1)⁴.','["4(3x + 1)³","12(3x + 1)³","3(3x + 1)³","12(3x + 1)⁴"]',1,13),
-('q14','Evaluate ∫ cos(x) dx.','["−sin(x) + C","tan(x) + C","sin(x) + C","−cos(x) + C"]',2,14),
-('q15','At a local maximum of a differentiable function, which condition is necessary?','["f(x) = 0","f′(x) = 0","f″(x) = 0 always","f′(x) = 1"]',1,15),
-('q16','Differentiate f(x) = 1/x.','["1/x²","−1/x²","−x²","ln(x)"]',1,16),
-('q17','Evaluate ∫ 3x² dx.','["6x + C","x³ + C","3x³ + C","x² + C"]',1,17),
-('q18','What does the definite integral generally represent geometrically?','["Slope at a point","Area with sign between curve and axis","Instantaneous rate","A tangent line"]',1,18),
-('q19','If f′(x) > 0 throughout an interval, f is:','["Decreasing","Constant","Increasing","At a maximum"]',2,19),
-('q20','Differentiate f(x) = x² sin(x).','["2x cos(x)","x² cos(x)","2x sin(x) + x² cos(x)","2x sin(x) − x² cos(x)"]',2,20)
+select v.id,quiz.id,v.prompt,v.options::jsonb,v.answer,v.pos from quiz cross join (values
+('rit-q1','∫₀¹ ∫₀² (2x + 3y) dy dx = ?','["6","8","10","12"]',1,1),
+('rit-q2','∫₀² ∫₀¹ x²y dx dy = ?','["1/3","2/3","1","4/3"]',1,2),
+('rit-q3','∫₀^π ∫₀¹ cos x dy dx = ?','["0","1","2","π"]',0,3),
+('rit-q4','∫₀² ∫₁³ (x + y) dx dy = ?','["8","10","12","16"]',2,4),
+('rit-q5','The area of a disk of radius 3, using polar coordinates, is:','["3π","6π","9π","18π"]',2,5),
+('rit-q6','∫₀^π ∫₀² r dr dθ = ?','["π","2π","4π","8π"]',1,6),
+('rit-q7','∫₀² ∫₀ˣ dy dx = ?','["1","2","4","8"]',1,7),
+('rit-q8','∫₀¹ ∫₀² ∫₀³ xyz dz dy dx = ?','["3","9/2","6","9"]',1,8),
+('rit-q9','∫₀¹ ∫₀ˣ (x + y) dy dx = ?','["1/4","1/2","3/4","1"]',1,9),
+('rit-q10','∫₀^2π ∫₀¹ ∫₀¹ r dz dr dθ = ?','["π/2","π","2π","4π/3"]',1,10),
+('rit-q11','∫₀^2π ∫₀^π ∫₀² ρ² sin φ dρ dφ dθ = ?','["8π/3","16π/3","32π/3","4π"]',2,11),
+('rit-q12','∫₀¹ ∫₀ˣ ∫₀ʸ dz dy dx = ?','["1/2","1/3","1/6","1/24"]',2,12),
+('rit-q13','∫₀¹ ∫₀¹ (x² + y²) dx dy = ?','["1/3","2/3","1","2"]',1,13),
+('rit-q14','∫₀¹ ∫₀² ∫₀³ (x + y + z) dz dy dx = ?','["12","15","18","21"]',2,14),
+('rit-q15','∫₀^(π/2) ∫₀² r dr dθ = ?','["π/2","π","2π","4π"]',1,15),
+('rit-q16','∫₀¹ ∫ₓ¹ e^(y²) dy dx = (e − 1)/2','["True","False"]',0,16),
+('rit-q17','In polar coordinates, dA = dr dθ.','["True","False"]',1,17),
+('rit-q18','In spherical coordinates, φ goes from 0 to 2π to cover a full sphere.','["True","False"]',1,18),
+('rit-q19','In an iterated double integral, the outer limits can depend on the inner variable.','["True","False"]',1,19),
+('rit-q20','In cylindrical coordinates, dV = r dz dr dθ.','["True","False"]',0,20)
 ) as v(id,prompt,options,answer,pos)
-on conflict(id) do update set prompt=excluded.prompt,options=excluded.options,correct_index=excluded.correct_index,position=excluded.position,quiz_id=excluded.quiz_id;
+on conflict(id) do update set quiz_id=excluded.quiz_id,prompt=excluded.prompt,options=excluded.options,correct_index=excluded.correct_index,position=excluded.position;
 
--- IMPORTANT: For production, create authenticated attempts and rate limiting,
--- validate session ownership, and avoid accepting client-supplied warning counts as authoritative.
+-- After you create your own account, run this statement once to make it the administrator.
+-- Replace the email with the exact email address used to sign up:
+-- update public.profiles set role = 'admin' where email = 'YOUR-EMAIL@example.com';

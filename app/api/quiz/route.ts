@@ -1,13 +1,13 @@
-import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-
+import { NextRequest, NextResponse } from 'next/server';
+import { requireUser } from '@/lib/server';
 export const dynamic = 'force-dynamic';
-const supabase = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
-
-export async function GET() {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return NextResponse.json({error:'Database is not configured'}, {status:503});
-  const {data: quiz,error} = await supabase().from('quizzes').select('id,title,duration_minutes,questions(id,prompt,options,position)').eq('slug','calculus-demo').eq('published',true).single();
-  if(error || !quiz) return NextResponse.json({error:'Quiz not found'}, {status:404});
-  const questions = [...(quiz.questions as any[])].sort((a,b)=>a.position-b.position).map(q=>({id:q.id,prompt:q.prompt,options:q.options}));
-  return NextResponse.json({title:quiz.title,duration_minutes:quiz.duration_minutes,questions});
+export async function GET(req: NextRequest) {
+  const auth = await requireUser(req); if ('error' in auth) return auth.error;
+  const slug = req.nextUrl.searchParams.get('slug');
+  let query = auth.db.from('quizzes').select('id,slug,title,duration_minutes,created_at,questions(id,prompt,options,position)').eq('published', true).order('created_at', { ascending: false });
+  if (slug) query = query.eq('slug', slug);
+  const { data, error } = await query;
+  if (error) return NextResponse.json({ error: 'Could not load quizzes.' }, { status: 500 });
+  const quizzes = (data || []).map((q: any) => ({ ...q, questions: [...(q.questions || [])].sort((a: any,b: any)=>a.position-b.position) }));
+  return NextResponse.json({ quizzes });
 }
