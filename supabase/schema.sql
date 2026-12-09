@@ -6,7 +6,7 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   full_name text not null default '',
   email text not null default '',
-  role text not null default 'student' check (role in ('student','admin')),
+  role text not null default 'student' check (role in ('student','admin','super_admin')),
   created_at timestamptz not null default now()
 );
 
@@ -97,6 +97,6 @@ select v.id,quiz.id,v.prompt,v.options::jsonb,v.answer,v.pos from quiz cross joi
 ) as v(id,prompt,options,answer,pos)
 on conflict(id) do update set quiz_id=excluded.quiz_id,prompt=excluded.prompt,options=excluded.options,correct_index=excluded.correct_index,position=excluded.position;
 
--- After you create your own account, run this statement once to make it the administrator.
--- Replace the email with the exact email address used to sign up:
--- update public.profiles set role = 'admin' where email = 'YOUR-EMAIL@example.com';
+-- Super Admin is assigned by the server-only SUPER_ADMIN_EMAIL environment variable
+-- after the matching Supabase Auth account has verified its email. Do not assign roles
+-- from the browser or expose the Supabase service key to client-side code.
