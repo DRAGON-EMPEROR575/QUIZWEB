@@ -40,21 +40,15 @@ SUPABASE_SERVICE_ROLE_KEY=YOUR_PRIVATE_SERVICE_ROLE_KEY
 
 The anon/publishable key is used by the browser for Supabase Auth. The service-role key is server-only and bypasses RLS, so never put it in a `NEXT_PUBLIC_` variable, commit it, or share it.
 
-### 3. Make your own account the administrator
+### 3. Configure the Super Admin hierarchy
 
-1. Run the app and create your own account using the sign-up screen.
-2. Confirm your email if Supabase email confirmation is enabled.
-3. In Supabase **SQL Editor**, run this statement, replacing the email with the exact email used for your account:
+1. Set `SUPER_ADMIN_EMAIL` to the exact email address you will use for your own R — DRAGON account.
+2. Set `NEXT_PUBLIC_SITE_URL` to your deployed site URL (for example `https://your-site.vercel.app`).
+3. In Supabase → SQL Editor, run [`supabase/super-admin-migration.sql`](supabase/super-admin-migration.sql) once if this database already exists. For a brand-new database, `schema.sql` already includes the role hierarchy.
+4. Sign up on the website using the exact `SUPER_ADMIN_EMAIL` address and confirm that email.
+5. Sign in. On the first authenticated API request, the server verifies the confirmed email against the server-only environment variable and assigns the `super_admin` role.
 
-```sql
-update public.profiles
-set role = 'admin'
-where email = 'YOUR-EMAIL@example.com';
-```
-
-4. Sign out and sign back in. Your account will now show the Admin dashboard.
-
-Do not make the first person who signs up an administrator automatically; that would allow anyone to take over the admin account.
+Only the Super Admin can invite or remove additional admins. Invited admins can manage quizzes and view student records, but cannot appoint admins or promote accounts. Never assign roles from the browser or expose the service key.
 
 ### 4. Local run
 
@@ -70,7 +64,7 @@ Open [http://localhost:3000](http://localhost:3000).
 1. Push the project to GitHub.
 2. Import the repository at [Vercel](https://vercel.com/new).
 3. Keep the framework preset as **Next.js** and the Node.js version at 20 or newer.
-4. Add all three environment variables above in **Project Settings → Environment Variables** for Production and Preview (and Development if you use Vercel locally).
+4. Add all required environment variables above in **Project Settings → Environment Variables** for Production and Preview (and Development if you use Vercel locally).
 5. Deploy. Redeploy after changing environment variables.
 
 ## Creating a quiz as administrator
