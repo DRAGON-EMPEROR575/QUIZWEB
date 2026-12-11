@@ -15,14 +15,17 @@ This update adds an AI question generator to the existing administrator dashboar
 ## Setup
 
 1. Extract this ZIP and replace the files in your own project copy.
-2. In Supabase SQL Editor, run `supabase/ai-quiz-generator-migration.sql` once. It adds the `explanation` field to `public.questions`.
+2. If you have not already run it, apply `supabase/ai-quiz-generator-migration.sql` once in Supabase SQL Editor. It adds the `explanation` field to `public.questions`. If it already succeeded, do not run it again.
 3. In Vercel → Project → Settings → Environment Variables, add at least one provider key:
    - Gemini: `GEMINI_API_KEY`
+   - Set/update `GEMINI_MODEL` to `gemini-3.5-flash-lite` if an older model is currently configured. Otherwise the code uses this model by default.
    - OpenAI: `OPENAI_API_KEY`
 4. Optional model overrides:
-   - `GEMINI_MODEL` (default `gemini-2.5-flash`)
+   - `GEMINI_MODEL` (default `gemini-3.5-flash-lite`; uses Google’s Interactions API)
    - `OPENAI_MODEL` (default `gpt-4o-mini`)
 5. Redeploy the project after adding environment variables.
+
+Gemini requests use `POST https://generativelanguage.googleapis.com/v1beta/interactions` with structured JSON output, following Google’s Interactions API.
 
 Keep provider keys server-side. Do not prefix them with `NEXT_PUBLIC_`, put them in client code, or paste them into chat or source control. Add a key only in your hosting provider's secret environment-variable settings.
 

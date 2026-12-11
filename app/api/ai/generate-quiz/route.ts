@@ -63,19 +63,52 @@ export async function POST(req: NextRequest) {
     } else {
       const key = process.env.GEMINI_API_KEY;
       if (!key) return NextResponse.json({ error: 'Gemini is not configured. Add GEMINI_API_KEY in your hosting environment.' }, { status: 503 });
-      const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+      // Gemini's newer models use the Interactions API. Keep the key server-side.
+      const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+      const questionSchema = {
+        type: 'object',
+        properties: {
+          questions: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                prompt: { type: 'string' },
+                options: { type: 'array', items: { type: 'string' } },
+                correct_index: { type: 'integer' },
+                explanation: { type: 'string' }
+              },
+              required: ['prompt', 'options', 'correct_index', 'explanation']
+            }
+          }
+        },
+        required: ['questions']
+      };
+      const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': key
+        },
         body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.4 }
+          model,
+          input: `${prompt} Return exactly 10 questions. Each options array must contain exactly four strings.`,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: questionSchema
+          }
         }),
         signal: AbortSignal.timeout(60000)
       });
       const data = await response.json();
-      if (!response.ok) return NextResponse.json({ error: data.error?.message || 'Gemini could not generate the quiz. Check the server configuration.' }, { status: 502 });
-      rawText = data.candidates?.[0]?.content?.parts?.map((part: any) => part.text || '').join('') || '';
+      if (!response.ok) return NextResponse.json({ error: data.error?.message || 'Gemini could not generate the quiz. Check the model name and API key.' }, { status: 502 });
+      rawText = data.output_text || data.steps
+        ?.filter((step: any) => step.type === 'model_output')
+        ?.flatMap((step: any) => step.content || [])
+        ?.filter((part: any) => part.type === 'text')
+        ?.map((part: any) => part.text || '')
+        ?.join('') || '';
     }
 
     if (!rawText) return NextResponse.json({ error: 'The AI returned an empty response. Please try again.' }, { status: 502 });
