@@ -10,7 +10,7 @@ export async function POST(req: NextRequest) {
     const slug = `${title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,36)}-${Date.now().toString(36)}`;
     const { data: quiz, error } = await auth.db.from('quizzes').insert({ slug, title, duration_minutes: Math.max(1, Math.min(240, duration)), published: Boolean(body.published) }).select('id').single();
     if (error || !quiz) return NextResponse.json({ error: 'Could not create quiz.' }, { status: 500 });
-    const rows = questions.map((q: any, i: number) => ({ id: `${quiz.id}-${i+1}`, quiz_id: quiz.id, prompt: String(q.prompt), options: q.options.map(String), correct_index: q.correct_index, position: i+1 }));
+    const rows = questions.map((q: any, i: number) => ({ id: `${quiz.id}-${i+1}`, quiz_id: quiz.id, prompt: String(q.prompt), options: q.options.map(String), correct_index: q.correct_index, position: i+1, explanation: typeof q.explanation === 'string' ? q.explanation : '' }));
     const { error: questionError } = await auth.db.from('questions').insert(rows);
     if (questionError) { await auth.db.from('quizzes').delete().eq('id', quiz.id); return NextResponse.json({ error: 'Quiz created but questions could not be saved.' }, { status: 500 }); }
     return NextResponse.json({ ok: true, quiz_id: quiz.id });

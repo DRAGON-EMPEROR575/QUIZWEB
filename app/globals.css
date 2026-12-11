@@ -25,3 +25,23 @@
 .primary-button:hover{box-shadow:0 14px 40px rgba(181,46,66,.34)}
 @media(prefers-reduced-motion:no-preference){.auth-card{animation:dragon-rise .55s ease-out both}.dragon-mark{transition:filter .25s ease}.brand:hover .dragon-mark{filter:drop-shadow(0 0 16px rgba(255,48,62,.72))}}
 @keyframes dragon-rise{from{opacity:.6;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+/* R — DRAGON AI Quiz Generator */
+.ai-generator-form{margin:28px 0 30px;padding:30px;border:1px solid rgba(169,139,255,.28);border-radius:16px;background:radial-gradient(ellipse at 92% 0,rgba(132,91,224,.16),transparent 38%),linear-gradient(135deg,rgba(31,25,51,.92),rgba(15,15,27,.96));box-shadow:0 18px 55px rgba(0,0,0,.2)}
+.ai-generator-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:25px}
+.ai-generator-heading h3{display:flex;align-items:center;gap:10px;font:600 25px 'Space Grotesk';margin:10px 0 7px;color:#f5f1ff}
+.ai-generator-heading h3 svg{color:#b69cff}
+.ai-generator-heading p{margin:0;color:#a6a0b8;font-size:12px;line-height:1.7}
+.ai-orb{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;color:#e0d4ff;font-size:25px;background:linear-gradient(145deg,rgba(164,132,255,.3),rgba(110,75,190,.12));border:1px solid rgba(190,164,255,.32);box-shadow:0 0 30px rgba(147,109,255,.18)}
+.ai-settings-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.ai-settings-grid label,.create-quiz-form label{display:flex;flex-direction:column;gap:8px;color:#bcb5ce;font-size:11px}
+.ai-settings-grid input,.ai-settings-grid select{width:100%;min-width:0;padding:12px 13px;border:1px solid rgba(255,255,255,.12);border-radius:8px;background:#100f1c;color:#f3efff;font:12px 'DM Sans';outline:none}
+.ai-settings-grid input:focus,.ai-settings-grid select:focus{border-color:#a78bfa}
+.ai-settings-grid input[readonly]{color:#a99bc9;background:rgba(255,255,255,.035)}
+.ai-generator-footer{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:22px;padding-top:20px;border-top:1px solid rgba(255,255,255,.09)}
+.ai-generator-footer>span{font-size:10px;color:#a29bb4}
+.ai-review-note{display:flex;align-items:center;gap:8px;margin:17px 0 0;color:#a9e0c9;font-size:11px}
+.ai-review-note svg{flex-shrink:0}
+.ai-generator-form button:disabled{opacity:.6;cursor:wait}
+@media(max-width:800px){.ai-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ai-generator-form{padding:22px}}
+@media(max-width:480px){.ai-settings-grid{grid-template-columns:1fr}.ai-generator-footer{align-items:stretch;flex-direction:column}.ai-generator-footer button{width:100%}.ai-generator-heading h3{font-size:21px}}
