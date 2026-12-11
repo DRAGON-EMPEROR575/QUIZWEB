@@ -59,8 +59,36 @@ export default function Home() {
   async function logout(){await supabase.auth.signOut();setSession(null);setProfile(null);setPhase('home');setActiveQuiz(null);setNotice('You have signed out.');}
   async function startQuiz(q:Quiz){setBusy(true);setNotice('');try{const data=await api(`/api/quiz?slug=${encodeURIComponent(q.slug)}`);const fresh=data.quizzes?.[0];if(!fresh)throw new Error('This quiz is no longer available.');setActiveQuiz(fresh);setAnswers({});setIndex(0);setWarnings(0);setResult(null);setSeconds(fresh.duration_minutes*60);setPhase('quiz');try{await document.documentElement.requestFullscreen()}catch{}}catch(e:any){setNotice(e.message)}finally{setBusy(false)}}
   async function submitQuiz(){if(busy||phase!=='quiz'||!activeQuiz)return;setBusy(true);try{const data=await api('/api/submit',{method:'POST',body:JSON.stringify({quiz_id:activeQuiz.id,answers,warning_count:warnings})});setResult(data);setPhase('result');if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{});await refreshDashboard(session!)}catch(e:any){setNotice(e.message);setBusy(false);return}setBusy(false)}
-  async function inviteAdmin(e:FormEvent){e.preventDefault();setNotice('');try{const data=await api('/api/super-admin/admins',{method:'POST',body:JSON.stringify({email:inviteEmail,full_name:inviteName})});setNotice(data.message||'Invitation sent.');setInviteEmail('');setInviteName('');await refreshDashboard(session!)}catch(e:any){setNotice(e.message)}}
-  async function removeAdmin(userId:string){if(!window.confirm('Remove this administrator’s privileges? Their account will become a student account.'))return;try{const data=await api('/api/super-admin/admins',{method:'DELETE',body:JSON.stringify({user_id:userId})});setNotice(data.message||'Admin removed.');await refreshDashboard(session!)}catch(e:any){setNotice(e.message)}}
+  async function inviteAdmin(e: FormEvent) {
+    e.preventDefault();
+    setNotice('');
+    try {
+      const data = await api('/api/super-admin/admins', {
+        method: 'POST',
+        body: JSON.stringify({ email: inviteEmail, full_name: inviteName }),
+      });
+      setNotice(data.message || 'Invitation sent.');
+      setInviteEmail('');
+      setInviteName('');
+      await refreshDashboard(session!);
+    } catch (error: any) {
+      setNotice(error.message);
+    }
+  }
+
+  async function removeAdmin(userId: string) {
+    if (!window.confirm('Remove this administrator’s privileges? Their account will become a student account.')) return;
+    try {
+      const data = await api('/api/super-admin/admins', {
+        method: 'DELETE',
+        body: JSON.stringify({ user_id: userId }),
+      });
+      setNotice(data.message || 'Admin removed.');
+      await refreshDashboard(session!);
+    } catch (error: any) {
+      setNotice(error.message);
+    }
+  }
   async function deleteQuiz(quizId:string){if(!window.confirm('Delete this quiz? Admins cannot delete quizzes with submitted reports.'))return;try{const data=await api('/api/admin/quizzes',{method:'DELETE',body:JSON.stringify({quiz_id:quizId})});setNotice(data.message||'Quiz deleted.');await refreshDashboard(session!)}catch(e:any){setNotice(e.message)}}
   async function editReport(a:Attempt){const scoreText=window.prompt(`New score (0 to ${a.total})`,String(a.score));if(scoreText===null)return;const totalText=window.prompt('Total questions',String(a.total));if(totalText===null)return;try{const data=await api('/api/super-admin/attempts',{method:'PATCH',body:JSON.stringify({id:a.id,score:Number(scoreText),total:Number(totalText)})});setNotice(data.message||'Report updated.');await refreshDashboard(session!)}catch(e:any){setNotice(e.message)}}
   async function deleteReport(id:string){if(!window.confirm('Permanently delete this report?'))return;try{const data=await api('/api/super-admin/attempts',{method:'DELETE',body:JSON.stringify({id})});setNotice(data.message||'Report deleted.');await refreshDashboard(session!)}catch(e:any){setNotice(e.message)}}
