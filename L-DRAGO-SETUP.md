@@ -42,3 +42,9 @@ This package adds a floating text-and-voice assistant to the existing R — DRAG
 The Super Admin dashboard includes a read-only, paginated view of Dragon messages across accounts. It is protected by a server-side role check in `/api/super-admin/dragon-messages`; ordinary students and admins receive HTTP 403. The browser never receives the Supabase service-role key. The view includes account identity, role, conversation ID, message type, message text, and timestamp. This is access to stored chat messages, not hidden access to external accounts or private data outside R — DRAGON.
 
 Apply `supabase/l-drago-migration.sql` before testing conversation storage. If a save fails, the server logs the Supabase error code/message; the API response includes a non-secret error code for diagnosis.
+
+## Super Admin student-record questions
+
+The L-DRAGO chat API can now answer Super Admin requests about student accounts and quiz results. The server verifies the signed-in user's `profiles.role` through `requireUser()` before querying records. For a Super Admin request mentioning students, marks, grades, quiz results, performance, reports, or student data, it loads student profile fields and up to five recent quiz attempts per student into a request-scoped context. Non-Super-Admin accounts do not run this query and retain the rule that they can only discuss their own records. No passwords, auth tokens, or secrets are queried or sent to the model.
+
+This feature uses the existing `profiles` and `quiz_attempts` tables; no additional SQL migration is required. Student records include names, email addresses, roles, registration dates, and recent quiz scores, so use the feature only for legitimate school administration and follow your institution's student-data privacy rules.
