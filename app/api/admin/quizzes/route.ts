@@ -16,3 +16,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, quiz_id: quiz.id });
   } catch { return NextResponse.json({ error: 'Invalid quiz data.' }, { status: 400 }); }
 }
+
+export async function DELETE(req: NextRequest) {
+  const auth = await requireUser(req); if ('error' in auth) return auth.error;
+  if (!isAdmin(auth.profile)) return NextResponse.json({ error: 'Admin access required.' }, { status: 403 });
+  try {
+    const body = await req.json(); const quizId = String(body.quiz_id || '');
+    if (!quizId) return NextResponse.json({ error: 'Quiz ID is required.' }, { status: 400 });
+    const { data: quiz, error: findError } = await auth.db.from('quizzes').select('id').eq('id', quizId).maybeSingle();
+    if (findError || !quiz) return NextResponse.json({ error: 'Quiz not found.' }, { status: 404 });
+    const { count, error: countError } = await auth.db.from('quiz_attempts').select('id', { count: 'exact', head: true }).eq('quiz_id', quizId);
+    if (countError) return NextResponse.json({ error: 'Could not check quiz submissions.' }, { status: 500 });
+    if ((count || 0) > 0 && auth.profile.role !== 'super_admin') return NextResponse.json({ error: 'This quiz has student reports. Only the Super Admin can delete it.' }, { status: 409 });
+    if (auth.profile.role === 'super_admin') {
+      const { error: attemptsError } = await auth.db.from('quiz_attempts').delete().eq('quiz_id', quizId);
+      if (attemptsError) return NextResponse.json({ error: 'Could not remove associated reports.' }, { status: 500 });
+    }
+    const { error } = await auth.db.from('quizzes').delete().eq('id', quizId);
+    if (error) return NextResponse.json({ error: 'Could not delete quiz.' }, { status: 500 });
+    return NextResponse.json({ ok: true, message: 'Quiz deleted.' });
+  } catch { return NextResponse.json({ error: 'Invalid delete request.' }, { status: 400 }); }
+}

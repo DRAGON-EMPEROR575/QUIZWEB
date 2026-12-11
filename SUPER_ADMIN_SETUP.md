@@ -6,7 +6,8 @@
 - Student signup always creates a student account.
 - A verified account whose email exactly matches the server-only `SUPER_ADMIN_EMAIL` environment variable is promoted to `super_admin` by the server.
 - Super Admin can invite additional admins and remove their admin privileges.
-- Admins and Super Admins can publish quizzes and view student records / attempts.
+- Admins can create and delete quizzes only; they cannot view other students’ records or reports. An Admin may only see their own personal quiz history.
+- Super Admin alone can view, edit, and delete all student reports and manage administrator accounts. Admins cannot delete quizzes that already have submitted reports; only the Super Admin can remove those quizzes and their associated reports.
 - Admins cannot appoint or remove administrators.
 - Student accounts cannot access admin API routes.
 
@@ -14,7 +15,7 @@
 
 In Vercel → Project → Settings → Environment Variables, set:
 
-- `SUPER_ADMIN_EMAIL`: the email address you will use for your own R — DRAGON account.
+- `SUPER_ADMIN_EMAIL`: `rishiraja575@gmail.com` (the verified owner account).
 - `SUPABASE_SERVICE_ROLE_KEY`: your Supabase server-only service role key. Keep it private; never prefix it with `NEXT_PUBLIC_`.
 - `NEXT_PUBLIC_SUPABASE_URL`: your Supabase project URL.
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: your Supabase publishable/anon key.
@@ -28,7 +29,7 @@ Run `supabase/super-admin-migration.sql` once in the Supabase SQL Editor. It add
 
 ## First Super Admin login
 
-1. Set `SUPER_ADMIN_EMAIL` to your own email in Vercel.
+1. Set `SUPER_ADMIN_EMAIL` to `rishiraja575@gmail.com` in Vercel.
 2. Sign up on R — DRAGON using that exact email.
 3. Confirm the email, then sign in.
 4. The server promotes the verified matching account to `super_admin` on its first authenticated API request.
