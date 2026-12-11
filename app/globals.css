@@ -45,3 +45,35 @@
 .ai-generator-form button:disabled{opacity:.6;cursor:wait}
 @media(max-width:800px){.ai-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ai-generator-form{padding:22px}}
 @media(max-width:480px){.ai-settings-grid{grid-template-columns:1fr}.ai-generator-footer{align-items:stretch;flex-direction:column}.ai-generator-footer button{width:100%}.ai-generator-heading h3{font-size:21px}}
+
+/* L-DRAGO / DRAGON floating personal assistant */
+.dragon-assistant-root{position:fixed;right:24px;bottom:24px;z-index:10000;font-family:'DM Sans',sans-serif}
+.dragon-float{position:relative;display:flex;align-items:center;gap:10px;padding:8px 15px 8px 8px;border:1px solid rgba(255,70,78,.55);border-radius:50px;background:linear-gradient(135deg,#17101a,#080811);color:#fff;box-shadow:0 8px 35px rgba(0,0,0,.45),0 0 25px rgba(255,35,48,.25);animation:dragon-hover 3.2s ease-in-out infinite;opacity:0;transform:translate(100px,80px) scale(.5);transition:opacity .7s,transform .8s cubic-bezier(.2,.8,.2,1)}
+.dragon-float.dragon-arrived{opacity:1;transform:translate(0,0) scale(1)}
+.dragon-float img{width:48px;height:48px;border-radius:50%;object-fit:cover;filter:drop-shadow(0 0 9px #f33)}
+.dragon-float-label{font:700 12px 'Space Grotesk';letter-spacing:1.5px;text-align:left}.dragon-float-label small{display:block;font:600 8px 'DM Sans';letter-spacing:2px;color:#ff8b91;margin-top:3px}
+.dragon-online-dot{position:absolute;right:8px;top:8px;width:7px;height:7px;border-radius:50%;background:#7df0a3;box-shadow:0 0 9px #7df0a3}
+.dragon-orbit{position:absolute;inset:-5px;border:1px solid rgba(255,70,78,.22);border-radius:50px;pointer-events:none}
+@keyframes dragon-hover{0%,100%{translate:0 0}50%{translate:0 -7px}}
+.dragon-panel{width:min(390px,calc(100vw - 28px));height:min(610px,calc(100dvh - 40px));display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(255,75,82,.35);border-radius:20px;background:linear-gradient(160deg,#17111c,#090911 55%);box-shadow:0 20px 70px rgba(0,0,0,.65),0 0 30px rgba(255,40,52,.12);animation:dragon-panel-in .25s ease-out}
+@keyframes dragon-panel-in{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+.dragon-panel-head{display:flex;align-items:center;gap:10px;padding:13px 14px;border-bottom:1px solid rgba(255,255,255,.09);background:rgba(255,35,48,.055)}
+.dragon-avatar{width:39px;height:39px;border-radius:50%;overflow:hidden;border:1px solid #a93c49;box-shadow:0 0 14px rgba(255,40,55,.3)}.dragon-avatar img{width:100%;height:100%;object-fit:cover}
+.dragon-panel-head>div:nth-child(2){flex:1}.dragon-panel-head b{font:700 14px 'Space Grotesk';letter-spacing:2px}.dragon-panel-head small{display:block;color:#a8a2b3;font-size:10px;margin-top:3px}
+.dragon-panel-head button,.dragon-compose button,.dragon-msg-actions button{border:0;background:transparent;color:#c9c4d2;padding:7px;border-radius:9px}.dragon-panel-head button:hover,.dragon-compose button:hover{background:rgba(255,255,255,.08);color:#fff}
+.dragon-welcome{display:flex;gap:8px;align-items:center;padding:11px 14px;color:#d9c5c8;font-size:11px;border-bottom:1px solid rgba(255,255,255,.06)}
+.dragon-welcome svg{color:#ff737b;flex-shrink:0}.dragon-messages{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+.dragon-message{max-width:90%;padding:11px 12px;border-radius:13px;font-size:12px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.dragon-message.user{align-self:flex-end;background:#51212d;color:#fff;border-bottom-right-radius:4px}
+.dragon-message.assistant{align-self:flex-start;background:#1a1924;border:1px solid rgba(255,255,255,.08);color:#eeeaf4;border-bottom-left-radius:4px}
+.dragon-msg-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,255,255,.07)}
+.dragon-msg-actions a{font-size:10px;color:#ff9da3;text-decoration:none}.dragon-msg-actions a:hover{text-decoration:underline}
+.dragon-typing{font-size:11px;color:#b9aab5;padding:7px}.dragon-typing span{color:#ff6872;animation:dragon-dots 1s infinite}@keyframes dragon-dots{50%{opacity:.2}}
+.dragon-notice{margin:0 12px 8px;padding:8px 10px;border-radius:8px;background:rgba(255,100,100,.1);color:#ffb8bb;font-size:10px}
+.dragon-tools{display:flex;justify-content:space-between;align-items:center;padding:8px 13px;color:#928b9d;font-size:10px;border-top:1px solid rgba(255,255,255,.07)}
+.dragon-tools label{display:flex;align-items:center;gap:5px;cursor:pointer}.dragon-tools input{accent-color:#e34b58}
+.dragon-compose{display:flex;align-items:center;gap:5px;padding:9px 10px;margin:0 10px 8px;border:1px solid rgba(255,255,255,.13);border-radius:13px;background:#11101a}
+.dragon-compose input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:#fff;font:12px 'DM Sans';padding:8px}.dragon-compose input::placeholder{color:#777182}
+.dragon-compose button[type=submit]{background:#8e2938;color:#fff;padding:9px}.dragon-compose button:disabled{opacity:.35}.dragon-compose button.active{color:#ff7d85}
+.dragon-disclaimer{text-align:center;color:#716b7b;font-size:9px;padding:0 8px 10px}
+@media(max-width:600px){.dragon-assistant-root{right:12px;bottom:12px}.dragon-float{padding:6px 12px 6px 6px}.dragon-float img{width:42px;height:42px}.dragon-panel{width:calc(100vw - 24px);height:min(72dvh,620px)}}
