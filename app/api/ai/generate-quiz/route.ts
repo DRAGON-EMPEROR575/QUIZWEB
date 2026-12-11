@@ -33,17 +33,68 @@ export async function POST(req: NextRequest) {
     const topic = String(body.topic || '').trim().slice(0, 120);
     const difficulty = String(body.difficulty || 'Medium');
     const questionType = String(body.question_type || 'Multiple choice');
-    const provider = String(body.provider || 'gemini').toLowerCase();
+    const provider = String(body.provider || 'groq').toLowerCase();
 
     if (!subject || !topic) return NextResponse.json({ error: 'Enter a subject and topic.' }, { status: 400 });
     if (!['Easy', 'Medium', 'Hard'].includes(difficulty)) return NextResponse.json({ error: 'Invalid difficulty.' }, { status: 400 });
     if (!['Multiple choice'].includes(questionType)) return NextResponse.json({ error: 'This generator currently supports multiple-choice questions.' }, { status: 400 });
-    if (!['gemini', 'openai'].includes(provider)) return NextResponse.json({ error: 'Choose Gemini or OpenAI.' }, { status: 400 });
+    if (!['groq', 'gemini', 'openai'].includes(provider)) return NextResponse.json({ error: 'Choose Groq, Gemini, or OpenAI.' }, { status: 400 });
 
     const prompt = `Create exactly 10 original ${difficulty.toLowerCase()}-difficulty multiple-choice quiz questions for the subject "${subject}" on the topic "${topic}". Target a school/introductory college learner. Each question must have exactly four distinct plausible options and exactly one unambiguously correct answer. Avoid trick wording, duplicate questions, unsupported claims, and ambiguity. Vary conceptual and application questions. Check the correctness of every answer. Return ONLY a JSON object with this exact shape: {"questions":[{"prompt":"...","options":["...","...","...","..."],"correct_index":0,"explanation":"Brief explanation of why the correct option is correct."}]}. correct_index is zero-based (0=A, 1=B, 2=C, 3=D).`;
 
     let rawText = '';
-    if (provider === 'openai') {
+    if (provider === 'groq') {
+      const key = process.env.GROQ_API_KEY;
+      if (!key) return NextResponse.json({ error: 'Groq is not configured. Add GROQ_API_KEY in your hosting environment.' }, { status: 503 });
+      const model = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
+      const questionSchema = {
+        type: 'object',
+        properties: {
+          questions: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                prompt: { type: 'string' },
+                options: { type: 'array', items: { type: 'string' } },
+                correct_index: { type: 'integer' },
+                explanation: { type: 'string' }
+              },
+              required: ['prompt', 'options', 'correct_index', 'explanation'],
+              additionalProperties: false
+            }
+          }
+        },
+        required: ['questions'],
+        additionalProperties: false
+      };
+      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: 'You are a careful educational question writer. Create accurate, age-appropriate questions. Return only the requested structured JSON.' },
+            { role: 'user', content: `${prompt} Return exactly 10 questions. Every question must have exactly four options.` }
+          ],
+          response_format: {
+            type: 'json_schema',
+            json_schema: { name: 'quiz_questions', strict: true, schema: questionSchema }
+          },
+          reasoning_effort: 'low',
+          max_completion_tokens: 8000
+        }),
+        signal: AbortSignal.timeout(60000)
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        const detail = data.error?.message || 'Unknown Groq API error.';
+        if (response.status === 429) return NextResponse.json({ error: 'Groq is temporarily rate-limited. Please wait a little and try again.' }, { status: 429 });
+        if (response.status === 401) return NextResponse.json({ error: 'Groq rejected the API key. Check GROQ_API_KEY in Vercel.' }, { status: 502 });
+        return NextResponse.json({ error: `Groq could not generate the quiz: ${detail}` }, { status: 502 });
+      }
+      rawText = data.choices?.[0]?.message?.content || '';
+    } else if (provider === 'openai') {
       const key = process.env.OPENAI_API_KEY;
       if (!key) return NextResponse.json({ error: 'OpenAI is not configured. Add OPENAI_API_KEY in your hosting environment.' }, { status: 503 });
       const response = await fetch('https://api.openai.com/v1/chat/completions', {
