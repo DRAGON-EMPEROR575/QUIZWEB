@@ -82,7 +82,10 @@ export async function POST(req: NextRequest) {
       {user_id:auth.user.id,conversation_id:conversationId,role:'assistant',content:answer,sources}
     ];
     const {error:saveError} = await auth.db.from('dragon_messages').insert(rows);
-    if (saveError) return NextResponse.json({error:'Dragon answered, but private conversation storage failed. Run the migration and try again.'},{status:503});
+    if (saveError) {
+      console.error('Dragon conversation save failed:', saveError.code, saveError.message);
+      return NextResponse.json({error:'Dragon answered, but conversation storage failed. Ask the Super Admin to check the L-DRAGO database migration.', storage_error_code: saveError.code || 'UNKNOWN'},{status:503});
+    }
     return NextResponse.json({answer,sources,assistant_name:identity});
   } catch (e:any) {
     return NextResponse.json({error:e?.name==='TimeoutError'?'Dragon took too long to respond. Try again.':'Dragon could not complete that request.'},{status:500});

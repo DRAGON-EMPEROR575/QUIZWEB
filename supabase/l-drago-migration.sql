@@ -14,3 +14,5 @@ create index if not exists dragon_messages_user_conversation_created_idx
 alter table public.dragon_messages enable row level security;
 -- All reads/writes are performed server-side after requireUser() validates
 -- the Supabase Auth token. The service-role key must remain server-only.
+
+comment on table public.dragon_messages is 'Private per-account Dragon conversations; Super Admin cross-account access is provided only through a server-authorized endpoint.';

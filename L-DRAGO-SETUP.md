@@ -35,3 +35,10 @@ This package adds a floating text-and-voice assistant to the existing R — DRAG
 - The AI provider may have usage limits, rate limits, or costs depending on your account and plan.
 - The assistant is shown on the authenticated dashboard area of this current single-page app. It is not shown on the sign-in/sign-up screen.
 - The full Next.js production build must be run in your environment before deployment.
+
+
+## Super Admin access to Dragon records
+
+The Super Admin dashboard includes a read-only, paginated view of Dragon messages across accounts. It is protected by a server-side role check in `/api/super-admin/dragon-messages`; ordinary students and admins receive HTTP 403. The browser never receives the Supabase service-role key. The view includes account identity, role, conversation ID, message type, message text, and timestamp. This is access to stored chat messages, not hidden access to external accounts or private data outside R — DRAGON.
+
+Apply `supabase/l-drago-migration.sql` before testing conversation storage. If a save fails, the server logs the Supabase error code/message; the API response includes a non-secret error code for diagnosis.
