@@ -78,7 +78,11 @@ export async function POST(req: NextRequest) {
       for (const a of attempts || []) {
         if (!a.user_id) continue;
         const list = attemptsByUser.get(a.user_id) || [];
-        if (list.length < 5) list.push({ quiz: a.quizzes?.title || 'Quiz', score: a.score, total: a.total, date: a.created_at });
+        // The joined Supabase relation can be returned as an array or an object.
+        const relatedQuiz = Array.isArray(a.quizzes)
+          ? a.quizzes[0]
+          : (a.quizzes as unknown as { title?: string } | null);
+        if (list.length < 5) list.push({ quiz: relatedQuiz?.title || 'Quiz', score: a.score, total: a.total, date: a.created_at });
         attemptsByUser.set(a.user_id, list);
       }
       const rows = (students || []).filter((u: any) => u.role === 'student').map((u: any) => ({
