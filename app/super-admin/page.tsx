@@ -45,7 +45,7 @@ export default function SuperAdminDashboard() {
         cache: "no-store"
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not load student records.");
+      if (!response.ok) throw new Error([data.error, data.diagnostic, data.code, data.details, data.hint].filter(Boolean).join(" — ") || "Could not load student records.");
       setStudents(data.students || []);
       setAttempts(data.attempts || []);
       setLastUpdated(new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }));

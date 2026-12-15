@@ -61,35 +61,77 @@ export async function POST(req: NextRequest) {
     const sources = wantsSearch ? await webSearch(message) : [];
     const isSuperAdmin = auth.profile.role === 'super_admin';
     const identity = isSuperAdmin ? 'L-DRAGO' : 'DRAGON';
-    // Student-record retrieval is performed server-side only after requireUser()
-    // has verified the session and the database profile's Super Admin role.
+    // Student records are fetched server-side only after requireUser() verifies
+    // the session and the Super Admin role. Use select('*') so older database
+    // schemas do not fail just because an optional column is absent. Avoid
+    // nested PostgREST joins; older projects may not have the FK metadata.
     const asksForStudentRecords = /\b(student|students|learner|learners|class records|student data|student accounts|marks|grades|quiz results|performance|reports)\b/i.test(message);
     let studentRecordsContext = '';
     if (isSuperAdmin && asksForStudentRecords) {
-      const [{ data: students, error: studentsError }, { data: attempts, error: attemptsError }] = await Promise.all([
-        auth.db.from('profiles').select('id,full_name,email,role,created_at').order('created_at', { ascending: false }).limit(200),
-        auth.db.from('quiz_attempts').select('id,user_id,score,total,warning_count,created_at,quizzes(title)').order('created_at', { ascending: false }).limit(500)
-      ]);
-      if (studentsError || attemptsError) {
-        console.error('L-DRAGO Super Admin student lookup failed:', studentsError?.message, attemptsError?.message);
-        return NextResponse.json({ error: 'I could not retrieve student records. Please check the Super Admin database permissions and quiz_attempts schema.' }, { status: 503 });
+      const { data: students, error: studentsError } = await auth.db
+        .from('profiles').select('*').limit(1000);
+
+      if (studentsError) {
+        console.error('L-DRAGO profiles lookup failed:', studentsError.code, studentsError.message);
+        return NextResponse.json({
+          error: 'Student profiles could not be read from the database.',
+          diagnostic: 'PROFILES_QUERY',
+          database_code: studentsError.code || 'UNKNOWN',
+          details: studentsError.message
+        }, { status: 503 });
       }
+
+      // Quiz attempts are supplementary. If this older table has a different
+      // schema, still return the verified student list and report the issue.
+      const { data: attempts, error: attemptsError } = await auth.db
+        .from('quiz_attempts').select('*').limit(2000);
+      if (attemptsError) {
+        console.error('L-DRAGO quiz_attempts lookup failed:', attemptsError.code, attemptsError.message);
+      }
+
+      const safeAttempts: any[] = attemptsError ? [] : (attempts || []);
+      const quizIds = [...new Set(safeAttempts.map((a: any) => a.quiz_id).filter(Boolean))];
+      let quizMap = new Map<string, any>();
+      if (quizIds.length) {
+        const { data: quizzes, error: quizzesError } = await auth.db
+          .from('quizzes').select('*').in('id', quizIds);
+        if (quizzesError) {
+          console.error('L-DRAGO quiz title lookup failed:', quizzesError.code, quizzesError.message);
+        } else {
+          quizMap = new Map((quizzes || []).map((q: any) => [q.id, q]));
+        }
+      }
+
       const attemptsByUser = new Map<string, any[]>();
-      for (const a of attempts || []) {
+      for (const a of safeAttempts) {
         if (!a.user_id) continue;
         const list = attemptsByUser.get(a.user_id) || [];
-        // Supabase may infer a joined relation as an array; support either shape.
-        const relatedQuiz = Array.isArray(a.quizzes)
-          ? a.quizzes[0]
-          : (a.quizzes as unknown as { title?: string } | null);
-        if (list.length < 5) list.push({ quiz: relatedQuiz?.title || 'Quiz', score: a.score, total: a.total, date: a.created_at });
+        const quiz = quizMap.get(a.quiz_id);
+        if (list.length < 5) list.push({
+          quiz: quiz?.title || quiz?.name || 'Quiz',
+          score: a.score ?? null,
+          total: a.total ?? null,
+          date: a.created_at || null
+        });
         attemptsByUser.set(a.user_id, list);
       }
-      const rows = (students || []).filter((u: any) => u.role === 'student').map((u: any) => ({
-        name: u.full_name || 'Not provided', email: u.email || 'Not provided', role: u.role,
-        registered: u.created_at, recent_quiz_attempts: attemptsByUser.get(u.id) || []
-      }));
-      studentRecordsContext = `\n\nVERIFIED SUPER ADMIN STUDENT RECORDS (database results; authoritative, do not invent or alter):\n${JSON.stringify(rows)}\nThere are ${rows.length} account records in this result. Show the relevant fields clearly in a compact table. Include names, email, role, registration date and recent quiz results when asked for student data. If the user asks for a particular student, match only the records present. If no records are returned, say so. Do not expose passwords, auth tokens, or secrets. These records are available only in this request because the authenticated database profile role is super_admin.`;
+
+      const rows = (students || [])
+        .filter((u: any) => u.role === 'student')
+        .sort((a: any, b: any) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+        .map((u: any) => ({
+          name: u.full_name || u.name || 'Not provided',
+          email: u.email || 'Not provided',
+          role: u.role,
+          registered: u.created_at || null,
+          recent_quiz_attempts: attemptsByUser.get(u.id) || []
+        }));
+
+      const warnings = [
+        attemptsError ? `Quiz attempts could not be loaded (${attemptsError.code || 'UNKNOWN'}).` : '',
+        (!attemptsError && quizIds.length && quizMap.size === 0) ? 'Quiz titles could not be matched; attempt scores are still available.' : ''
+      ].filter(Boolean).join(' ');
+      studentRecordsContext = `\n\nVERIFIED SUPER ADMIN STUDENT RECORDS (database results; authoritative, do not invent or alter):\n${JSON.stringify(rows)}\nThere are ${rows.length} student account records in this result. Show the relevant fields clearly in a compact table. Include names, email, role, registration date and recent quiz results when asked for student data. If no records are returned, say so. Do not expose passwords, auth tokens, or secrets. These records are available only in this request because the authenticated database profile role is super_admin.${warnings ? ` Database note: ${warnings}` : ''}`;
     }
     const system = `You are ${identity}, the educational personal assistant inside R — DRAGON. Your personality combines confident and capable, friendly and patient, and professional and evidence-minded. Be age-appropriate for school and college learners. Explain clearly, show steps for learning, and never pretend uncertain claims are facts. When search sources are supplied, use them carefully and cite them by source number like [1]. If no useful sources are supplied, say when a current fact needs verification. Never claim to be Google. ${isSuperAdmin ? 'The signed-in user is the verified Super Admin. You may present only the student records explicitly supplied in the VERIFIED SUPER ADMIN STUDENT RECORDS context for this request. Never claim access to records not supplied.' : 'Never reveal or infer other users’ data. You may only discuss the signed-in user’s own records.'} The signed-in user's name is ${auth.profile.full_name || 'Student'}.`;
     const sourceText = sources.map((s:any,i:number)=>`[${i+1}] ${s.title}\n${s.url}\n${s.content}`).join('\n\n');

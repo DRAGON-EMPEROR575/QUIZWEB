@@ -1,65 +1,107 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/server';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET(req: NextRequest) {
   const auth = await requireUser(req);
   if ('error' in auth) return auth.error;
   if (auth.profile.role !== 'super_admin') {
-    return NextResponse.json({ error: 'Super Admin access required.' }, { status: 403 });
+    return NextResponse.json({ error: 'Super Admin access required.', diagnostic: 'AUTH_ROLE', currentRole: auth.profile.role }, { status: 403 });
   }
 
-  const [studentResult, attemptResult] = await Promise.all([
-    auth.db.from('profiles')
+  try {
+    // Keep these queries separate: the attempts query does not depend on
+    // PostgREST discovering a nested quizzes relationship.
+    const { data: students, error: studentError } = await auth.db
+      .from('profiles')
       .select('id,full_name,email,role,created_at')
       .eq('role', 'student')
       .order('created_at', { ascending: false })
-      .limit(1000),
-    auth.db.from('quiz_attempts')
-      .select('id,user_id,quiz_id,score,total,warning_count,created_at,quizzes(title)')
-      .order('created_at', { ascending: false })
-      .limit(2000),
-  ]);
+      .limit(1000);
 
-  if (studentResult.error) {
-    return NextResponse.json({
-      error: 'Could not load student profiles. Check that the public.profiles table exists and includes id, full_name, email, role and created_at.',
-      code: studentResult.error.code
-    }, { status: 500 });
-  }
-  if (attemptResult.error) {
-    return NextResponse.json({
-      error: 'Could not load quiz attempts. Check the public.quiz_attempts table, its user_id column, and its quiz_id relationship to public.quizzes.',
-      code: attemptResult.error.code
-    }, { status: 500 });
-  }
-
-  const students = studentResult.data || [];
-  const attempts = attemptResult.data || [];
-  const profileIds = [...new Set(attempts.map((a: any) => a.user_id).filter(Boolean))];
-  const { data: profiles, error: profileError } = profileIds.length
-    ? await auth.db.from('profiles').select('id,full_name,email,role').in('id', profileIds)
-    : { data: [], error: null };
-
-  if (profileError) {
-    return NextResponse.json({ error: 'Quiz attempts loaded, but student names could not be matched to attempts.' }, { status: 500 });
-  }
-
-  const profileMap = new Map((profiles || []).map((p: any) => [p.id, p]));
-  const enrichedAttempts = attempts.map((attempt: any) => ({
-    ...attempt,
-    profiles: profileMap.get(attempt.user_id) || null
-  }));
-
-  return NextResponse.json({
-    students,
-    attempts: enrichedAttempts,
-    totals: {
-      students: students.length,
-      attempts: attempts.length,
-      activeStudents: new Set(attempts.filter((a: any) => {
-        const created = new Date(a.created_at).getTime();
-        return Number.isFinite(created) && created >= Date.now() - 30 * 24 * 60 * 60 * 1000;
-      }).map((a: any) => a.user_id).filter(Boolean)).size
+    if (studentError) {
+      return NextResponse.json({
+        error: 'Student profile query failed.', diagnostic: 'PROFILES_QUERY',
+        code: studentError.code, details: studentError.message,
+        hint: studentError.hint || null
+      }, { status: 500 });
     }
-  });
+
+    const { data: attempts, error: attemptError } = await auth.db
+      .from('quiz_attempts')
+      .select('id,user_id,quiz_id,score,total,warning_count,created_at')
+      .order('created_at', { ascending: false })
+      .limit(2000);
+
+    if (attemptError) {
+      return NextResponse.json({
+        error: 'Quiz attempts query failed.', diagnostic: 'ATTEMPTS_QUERY',
+        code: attemptError.code, details: attemptError.message,
+        hint: attemptError.hint || null
+      }, { status: 500 });
+    }
+
+    const profileIds = [...new Set((attempts || []).map((a: any) => a.user_id).filter(Boolean))];
+    const quizIds = [...new Set((attempts || []).map((a: any) => a.quiz_id).filter(Boolean))];
+
+    const [profileResult, quizResult] = await Promise.all([
+      profileIds.length
+        ? auth.db.from('profiles').select('id,full_name,email,role').in('id', profileIds)
+        : Promise.resolve({ data: [], error: null } as any),
+      quizIds.length
+        ? auth.db.from('quizzes').select('id,title').in('id', quizIds)
+        : Promise.resolve({ data: [], error: null } as any)
+    ]);
+
+    if (profileResult.error) {
+      return NextResponse.json({
+        error: 'Attempts were found, but matching student profiles could not be read.',
+        diagnostic: 'ATTEMPT_PROFILE_LOOKUP', code: profileResult.error.code,
+        details: profileResult.error.message
+      }, { status: 500 });
+    }
+    if (quizResult.error) {
+      return NextResponse.json({
+        error: 'Attempts were found, but quiz titles could not be read.',
+        diagnostic: 'QUIZ_TITLE_LOOKUP', code: quizResult.error.code,
+        details: quizResult.error.message
+      }, { status: 500 });
+    }
+
+    const profileMap = new Map((profileResult.data || []).map((p: any) => [p.id, p]));
+    const quizMap = new Map((quizResult.data || []).map((q: any) => [q.id, q]));
+    const enrichedAttempts = (attempts || []).map((attempt: any) => ({
+      ...attempt,
+      profiles: profileMap.get(attempt.user_id) || null,
+      quizzes: quizMap.get(attempt.quiz_id) || null
+    }));
+    const safeStudents = students || [];
+    const safeAttempts = enrichedAttempts;
+
+    return NextResponse.json({
+      students: safeStudents,
+      attempts: safeAttempts,
+      totals: {
+        students: safeStudents.length,
+        attempts: safeAttempts.length,
+        activeStudents: new Set(safeAttempts.filter((a: any) => {
+          const created = new Date(a.created_at).getTime();
+          return Number.isFinite(created) && created >= Date.now() - 30 * 24 * 60 * 60 * 1000;
+        }).map((a: any) => a.user_id).filter(Boolean)).size
+      },
+      diagnostics: {
+        studentsWithoutAttempts: safeStudents.filter((s: any) => !safeAttempts.some((a: any) => a.user_id === s.id)).length,
+        attemptsWithoutUserId: safeAttempts.filter((a: any) => !a.user_id).length,
+        attemptsWithUnmatchedProfile: safeAttempts.filter((a: any) => a.user_id && !profileMap.has(a.user_id)).length
+      }
+    }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
+  } catch (error: any) {
+    return NextResponse.json({
+      error: 'Unexpected error while loading student records.',
+      diagnostic: 'UNHANDLED_OVERVIEW_ERROR',
+      details: typeof error?.message === 'string' ? error.message : 'Unknown server error'
+    }, { status: 500 });
+  }
 }
