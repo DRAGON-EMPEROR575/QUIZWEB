@@ -140,7 +140,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .rd-invite-form input{min-width:0;background:#0c0b1a;border:1px solid rgba(185,157,255,.24);border-radius:8px;color:#fff;padding:11px 12px}
 .rd-help{color:#a69dbb;font-size:10px;margin:12px 0 0}
 .rd-success{padding:12px 14px;margin:0 0 14px;border:1px solid rgba(70,220,145,.35);border-radius:8px;background:rgba(40,170,105,.1);color:#9bf2c0;font-size:11px}
-.rd-data-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0;border-top:1px solid rgba(255,255,255,.07);font-size:11px}
+.rd-row-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}.rd-row-actions .rd-btn{white-space:nowrap}.rd-data-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0;border-top:1px solid rgba(255,255,255,.07);font-size:11px}
 .rd-data-row>div{min-width:0;display:flex;flex-direction:column;gap:5px}
 .rd-data-row small{color:#a69dbb;overflow-wrap:anywhere;max-width:750px}
 .rd-data-row time{font-size:9px;color:#9991ae;white-space:nowrap}

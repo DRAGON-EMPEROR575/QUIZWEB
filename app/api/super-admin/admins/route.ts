@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/server';
+import { createClient } from '@supabase/supabase-js';
 
 export async function GET(req: NextRequest) {
   const auth = await requireUser(req); if ('error' in auth) return auth.error;
@@ -14,6 +15,26 @@ export async function POST(req: NextRequest) {
   if (auth.profile.role !== 'super_admin') return NextResponse.json({ error: 'Only the Super Admin can appoint administrators.' }, { status: 403 });
   try {
     const body = await req.json();
+    if (body.action === 'send_password_reset') {
+      const userId = String(body.user_id || '');
+      if (!userId) return NextResponse.json({ error: 'Choose an administrator account.' }, { status: 400 });
+      const { data: target, error: targetError } = await auth.db
+        .from('profiles').select('id,email,role').eq('id', userId).single();
+      if (targetError || !target || target.role !== 'admin' || !target.email) {
+        return NextResponse.json({ error: 'That account is not a managed administrator.' }, { status: 404 });
+      }
+      const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      if (!url || !anonKey) return NextResponse.json({ error: 'Supabase public environment settings are missing.' }, { status: 500 });
+      const mailClient = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+      const redirectTo = `${req.nextUrl.origin}/set-password?mode=reset`;
+      const { error: resetError } = await mailClient.auth.resetPasswordForEmail(target.email, { redirectTo });
+      if (resetError) {
+        console.error('Administrator password reset email failed:', resetError.message);
+        return NextResponse.json({ error: `Could not send the reset email: ${resetError.message}` }, { status: 502 });
+      }
+      return NextResponse.json({ ok: true, message: `Password reset link sent to ${target.email}.` });
+    }
     const email = String(body.email || '').trim().toLowerCase();
     const fullName = String(body.full_name || '').trim();
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 });
