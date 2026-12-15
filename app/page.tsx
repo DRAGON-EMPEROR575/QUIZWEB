@@ -11,7 +11,12 @@ type Quiz = { id: string; slug: string; title: string; duration_minutes: number;
 type Profile = { id: string; full_name: string; email: string; role: 'admin' | 'super_admin' | 'student' };
 type Attempt = { id: string; user_id: string; quiz_id: string; score: number; total: number; warning_count: number; created_at: string; quizzes?: { title: string } | null; profiles?: { full_name: string; email: string } | null };
 type DragonRecord = { id: string; user_id: string; conversation_id: string; role: 'user'|'assistant'; content: string; created_at: string; profile?: { full_name?: string|null; email?: string|null; role?: string } | null };
-const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://example.supabase.co', process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'missing-anon-key');
+function getSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new Error('Supabase is not configured. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in your Vercel Environment Variables, then redeploy.');
+  return createClient(url, key);
+}
 
 export default function Home() {
   const [session,setSession] = useState<Session|null>(null);
@@ -46,17 +51,22 @@ export default function Home() {
     } else { setDragonRecords([]); setDragonOffset(0); setDragonHasMore(false); }
   }
   useEffect(()=>{
-    supabase.auth.getSession().then(async ({data})=>{setSession(data.session); if(data.session) try{await refreshDashboard(data.session)}catch(e:any){setNotice(e.message)}});
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>{setSession(next); if(!next){setProfile(null);setHistory([]);setQuizzes([]);setUsers([]);setDragonRecords([]);setDragonOffset(0);setDragonHasMore(false);}});
-    return ()=>subscription.unsubscribe();
+    let subscription: { unsubscribe: () => void } | undefined;
+    try {
+      const client = getSupabase();
+      client.auth.getSession().then(async ({data})=>{setSession(data.session); if(data.session) try{await refreshDashboard(data.session)}catch(e:any){setNotice(e.message)}}).catch((e:any)=>setNotice(e.message || 'Unable to connect to Supabase.'));
+      const result = client.auth.onAuthStateChange((_event,next)=>{setSession(next); if(!next){setProfile(null);setHistory([]);setQuizzes([]);setUsers([]);setDragonRecords([]);setDragonOffset(0);setDragonHasMore(false);}});
+      subscription = result.data.subscription;
+    } catch (e: any) { setNotice(e.message || 'Supabase is not configured.'); }
+    return ()=>subscription?.unsubscribe();
   },[]);
   useEffect(()=>{if(!session)return; refreshDashboard(session).catch((e:any)=>setNotice(e.message));},[session?.access_token]);
   useEffect(()=>{if(phase!=='quiz')return;const timer=window.setInterval(()=>setSeconds(s=>Math.max(0,s-1)),1000);return()=>window.clearInterval(timer)},[phase]);
   useEffect(()=>{if(phase==='quiz'&&seconds===0&&!busy)submitQuiz()},[seconds,phase]);
   useEffect(()=>{if(phase!=='quiz')return;const vis=()=>{if(document.hidden)setWarnings(w=>w+1)};const blur=()=>setWarnings(w=>w+1);document.addEventListener('visibilitychange',vis);window.addEventListener('blur',blur);const stop=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&['c','v','x','a','u','s','p'].includes(e.key.toLowerCase()))e.preventDefault()};const context=(e:MouseEvent)=>e.preventDefault();document.addEventListener('keydown',stop);document.addEventListener('contextmenu',context);return()=>{document.removeEventListener('visibilitychange',vis);window.removeEventListener('blur',blur);document.removeEventListener('keydown',stop);document.removeEventListener('contextmenu',context)}},[phase]);
 
-  async function authenticate(e:FormEvent){e.preventDefault();setAuthBusy(true);setNotice('');try{if(authMode==='signup'){const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:fullName}}});if(error)throw error;if(!data.session){setNotice('Account created. Check your email to confirm the account, then sign in.');setAuthMode('login')}else{setSession(data.session);await refreshDashboard(data.session)}}else{const {data,error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;setSession(data.session);await refreshDashboard(data.session)}}catch(e:any){setNotice(e.message||'Sign-in failed.')}finally{setAuthBusy(false)}}
-  async function logout(){await supabase.auth.signOut();setSession(null);setProfile(null);setPhase('home');setActiveQuiz(null);setNotice('You have signed out.');}
+  async function authenticate(e:FormEvent){e.preventDefault();setAuthBusy(true);setNotice('');try{if(authMode==='signup'){const {data,error}=await getSupabase().auth.signUp({email,password,options:{data:{full_name:fullName}}});if(error)throw error;if(!data.session){setNotice('Account created. Check your email to confirm the account, then sign in.');setAuthMode('login')}else{setSession(data.session);await refreshDashboard(data.session)}}else{const {data,error}=await getSupabase().auth.signInWithPassword({email,password});if(error)throw error;setSession(data.session);await refreshDashboard(data.session)}}catch(e:any){setNotice(e.message||'Sign-in failed.')}finally{setAuthBusy(false)}}
+  async function logout(){await getSupabase().auth.signOut();setSession(null);setProfile(null);setPhase('home');setActiveQuiz(null);setNotice('You have signed out.');}
   async function startQuiz(q:Quiz){setBusy(true);setNotice('');try{const data=await api(`/api/quiz?slug=${encodeURIComponent(q.slug)}`);const fresh=data.quizzes?.[0];if(!fresh)throw new Error('This quiz is no longer available.');setActiveQuiz(fresh);setAnswers({});setIndex(0);setWarnings(0);setResult(null);setSeconds(fresh.duration_minutes*60);setPhase('quiz');try{await document.documentElement.requestFullscreen()}catch{}}catch(e:any){setNotice(e.message)}finally{setBusy(false)}}
   async function submitQuiz(){if(busy||phase!=='quiz'||!activeQuiz)return;setBusy(true);try{const data=await api('/api/submit',{method:'POST',body:JSON.stringify({quiz_id:activeQuiz.id,answers,warning_count:warnings})});setResult(data);setPhase('result');if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{});await refreshDashboard(session!)}catch(e:any){setNotice(e.message);setBusy(false);return}setBusy(false)}
   async function inviteAdmin(e: FormEvent) {

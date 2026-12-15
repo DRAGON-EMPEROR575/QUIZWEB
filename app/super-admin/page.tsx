@@ -15,10 +15,12 @@ type Attempt = {
   warning_count: number; created_at: string; quizzes?: { title: string } | null;
   profiles?: { full_name?: string; email?: string } | null;
 };
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || "https://example.supabase.co",
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "missing-anon-key"
-);
+function getSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new Error('Supabase is not configured. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel Environment Variables, then redeploy.');
+  return createClient(url, key);
+}
 
 const initials = (name: string) => (name || "ST").trim().split(/\s+/).slice(0, 2).map(x => x[0]).join("").toUpperCase();
 const percent = (a: Attempt) => a.total > 0 ? Math.round(a.score / a.total * 100) : 0;
@@ -55,7 +57,7 @@ export default function SuperAdminDashboard() {
 
   useEffect(() => {
     let alive = true;
-    supabase.auth.getSession().then(async ({ data }) => {
+    Promise.resolve().then(() => getSupabase().auth.getSession()).then(async ({ data }) => {
       if (!alive) return;
       if (!data.session) { window.location.href = "/"; return; }
       setSession(data.session);
@@ -106,7 +108,7 @@ export default function SuperAdminDashboard() {
     const a = document.createElement("a"); a.href = url; a.download = "r-dragon-student-records.csv"; a.click(); URL.revokeObjectURL(url);
   }
 
-  async function logout() { await supabase.auth.signOut(); window.location.href = "/"; }
+  async function logout() { await getSupabase().auth.signOut(); window.location.href = "/"; }
 
   if (!session || (loading && !students.length && !error)) return <main className="dragon-loading"><img src="/dragon-emblem.png" alt=""/><span>Opening the Dragon archive…</span></main>;
 

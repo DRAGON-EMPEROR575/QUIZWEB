@@ -101,3 +101,30 @@
 @media(max-width:390px){.rd-stat{min-height:84px}.rd-stat b{font-size:19px}.rd-stat span{font-size:8px}.rd-panel-actions .rd-btn{font-size:0}.rd-panel-actions .rd-btn svg{width:16px;height:16px}.rd-chart-area{gap:6px}.rd-bars{gap:6px}}
 
 .super-admin-launch{display:flex;align-items:center;gap:9px;width:max-content;max-width:100%;margin:0 0 18px;padding:11px 15px;border:1px solid rgba(161,106,255,.5);border-radius:9px;background:linear-gradient(100deg,rgba(116,51,231,.24),rgba(39,37,105,.28));color:#eadfff;text-decoration:none;font-size:11px;box-shadow:0 0 18px rgba(119,70,255,.12)}.super-admin-launch span{margin-left:8px;color:#c9a5ff}
+
+/* Neon Dragon visual polish: depth, clarity, keyboard focus and motion safety. */
+:root{color-scheme:dark;--dragon-glow:rgba(153,103,255,.22)}
+::selection{background:rgba(158,112,255,.38);color:#fff}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #c6a6ff;outline-offset:3px}
+.rd-shell{background-image:radial-gradient(ellipse at 70% 12%,rgba(112,65,220,.12),transparent 42%),linear-gradient(135deg,#080817,#0b0a1c 55%,#080817)}
+.rd-sidebar{box-shadow:12px 0 40px rgba(0,0,0,.14)}
+.rd-brand img{transition:transform .35s ease,filter .35s ease}
+.rd-brand:hover img{transform:rotate(-7deg) scale(1.06);filter:drop-shadow(0 0 18px #a66cff)}
+.rd-topbar{position:sticky;top:0;z-index:4;backdrop-filter:blur(18px)}
+.rd-stat,.rd-panel{backdrop-filter:blur(12px);transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+.rd-stat:hover{transform:translateY(-3px);box-shadow:0 14px 34px rgba(0,0,0,.25),0 0 24px var(--dragon-glow)}
+.rd-panel{box-shadow:0 12px 34px rgba(0,0,0,.2),inset 0 1px rgba(255,255,255,.025)}
+.rd-table tbody tr{transition:background .18s ease}
+.rd-btn,.rd-view,.rd-pagination button,.rd-logout{transition:transform .18s ease,border-color .18s ease,background .18s ease,box-shadow .18s ease}
+.rd-btn:not(:disabled):hover,.rd-view:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(125,75,230,.2)}
+.rd-chart-area{position:relative}
+.rd-bars{border-radius:8px 8px 0 0;overflow:hidden}
+.rd-bar-track i{position:relative;overflow:hidden}
+.rd-bar-track i:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 20%,rgba(255,255,255,.28) 48%,transparent 72%);transform:translateX(-120%);animation:dragon-sheen 4.5s ease-in-out infinite}
+.rd-error{box-shadow:0 8px 26px rgba(190,45,75,.08)}
+.rd-modal{animation:dragon-modal-in .2s ease-out both}
+.rd-modal-backdrop{animation:dragon-fade-in .16s ease-out both}
+@keyframes dragon-sheen{0%,65%{transform:translateX(-120%)}85%,100%{transform:translateX(120%)}}
+@keyframes dragon-modal-in{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes dragon-fade-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
