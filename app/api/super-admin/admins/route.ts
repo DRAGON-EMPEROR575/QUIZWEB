@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/server';
 
+export async function GET(req: NextRequest) {
+  const auth = await requireUser(req); if ('error' in auth) return auth.error;
+  if (auth.profile.role !== 'super_admin') return NextResponse.json({ error: 'Super Admin access required.' }, { status: 403 });
+  const { data, error } = await auth.db.from('profiles').select('id,full_name,email,role,created_at').eq('role','admin').order('created_at',{ascending:false});
+  if (error) return NextResponse.json({ error: error.message, diagnostic: 'ADMIN_LIST_QUERY' }, { status: 500 });
+  return NextResponse.json({ admins: data || [] }, { headers: { 'Cache-Control': 'no-store' } });
+}
+
 export async function POST(req: NextRequest) {
   const auth = await requireUser(req); if ('error' in auth) return auth.error;
   if (auth.profile.role !== 'super_admin') return NextResponse.json({ error: 'Only the Super Admin can appoint administrators.' }, { status: 403 });
@@ -10,16 +18,38 @@ export async function POST(req: NextRequest) {
     const fullName = String(body.full_name || '').trim();
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 });
     if (email === auth.user.email?.toLowerCase()) return NextResponse.json({ error: 'Your own account is already the Super Admin.' }, { status: 400 });
+    // If this email already belongs to a registered student, promote that
+    // account directly instead of attempting to send a duplicate invitation.
+    const { data: existingProfile, error: existingLookupError } = await auth.db
+      .from('profiles').select('id,role').eq('email', email).maybeSingle();
+    if (existingLookupError) return NextResponse.json({ error: `Could not check existing account: ${existingLookupError.message}` }, { status: 500 });
+    if (existingProfile) {
+      if (existingProfile.role === 'super_admin') return NextResponse.json({ error: 'This account already has Super Admin access.' }, { status: 409 });
+      const { error: promoteExistingError } = await auth.db.from('profiles')
+        .update({ role: 'admin', ...(fullName ? { full_name: fullName } : {}) }).eq('id', existingProfile.id);
+      if (promoteExistingError) return NextResponse.json({ error: `Could not promote existing account: ${promoteExistingError.message}` }, { status: 500 });
+      return NextResponse.json({ ok: true, message: 'Existing account promoted to administrator. No invitation email was needed.' });
+    }
+
     const redirectTo = process.env.NEXT_PUBLIC_SITE_URL;
     const { data, error } = await auth.db.auth.admin.inviteUserByEmail(email, {
       data: { full_name: fullName },
       ...(redirectTo ? { redirectTo } : {})
     });
-    if (error || !data.user) return NextResponse.json({ error: error?.message || 'Could not send the administrator invitation.' }, { status: 400 });
-    const { error: roleError } = await auth.db.from('profiles').update({ role: 'admin', ...(fullName ? { full_name: fullName } : {}) }).eq('id', data.user.id);
+    if (error || !data.user) {
+      console.error('Admin invitation failed:', error?.message);
+      const message = error?.message || 'Supabase did not return an invited user.';
+      const smtpHint = /smtp|email|mail|rate limit|provider/i.test(message)
+        ? ' Check Supabase Authentication → SMTP Settings and the email provider limits.'
+        : ' Check Supabase Auth logs and the configured site URL/redirect allow-list.';
+      return NextResponse.json({ error: `Supabase invitation failed: ${message}.${smtpHint}`, diagnostic: 'INVITE_EMAIL_FAILED' }, { status: 502 });
+    }
+    const { error: roleError } = await auth.db.from('profiles').upsert({
+      id: data.user.id, email, role: 'admin', full_name: fullName
+    }, { onConflict: 'id' });
     if (roleError) return NextResponse.json({ error: 'Invitation sent, but the admin role could not be assigned. Contact the Super Admin to repair this account.' }, { status: 500 });
     return NextResponse.json({ ok: true, message: 'Administrator invitation sent.' });
-  } catch { return NextResponse.json({ error: 'Invalid invitation request.' }, { status: 400 }); }
+  } catch (e: any) { return NextResponse.json({ error: e?.message || 'Invalid invitation request.', diagnostic: 'INVITE_REQUEST_ERROR' }, { status: 400 }); }
 }
 
 export async function DELETE(req: NextRequest) {

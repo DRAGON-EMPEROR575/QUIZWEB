@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
 
     const { data: attempts, error: attemptError } = await auth.db
       .from('quiz_attempts')
-      .select('id,user_id,quiz_id,score,total,warning_count,created_at')
+      .select('id,user_id,quiz_id,score,warning_count,created_at')
       .order('created_at', { ascending: false })
       .limit(2000);
 
@@ -46,12 +46,15 @@ export async function GET(req: NextRequest) {
     const profileIds = [...new Set((attempts || []).map((a: any) => a.user_id).filter(Boolean))];
     const quizIds = [...new Set((attempts || []).map((a: any) => a.quiz_id).filter(Boolean))];
 
-    const [profileResult, quizResult] = await Promise.all([
+    const [profileResult, quizResult, questionResult] = await Promise.all([
       profileIds.length
         ? auth.db.from('profiles').select('id,full_name,email,role').in('id', profileIds)
         : Promise.resolve({ data: [], error: null } as any),
       quizIds.length
         ? auth.db.from('quizzes').select('id,title').in('id', quizIds)
+        : Promise.resolve({ data: [], error: null } as any),
+      quizIds.length
+        ? auth.db.from('questions').select('quiz_id').in('quiz_id', quizIds)
         : Promise.resolve({ data: [], error: null } as any)
     ]);
 
@@ -70,10 +73,16 @@ export async function GET(req: NextRequest) {
       }, { status: 500 });
     }
 
+    if (questionResult.error) {
+      return NextResponse.json({ error: 'Quiz question counts could not be read.', diagnostic: 'QUESTION_COUNT_LOOKUP', code: questionResult.error.code, details: questionResult.error.message }, { status: 500 });
+    }
+    const questionCounts = new Map<string, number>();
+    for (const q of questionResult.data || []) questionCounts.set(q.quiz_id, (questionCounts.get(q.quiz_id) || 0) + 1);
     const profileMap = new Map((profileResult.data || []).map((p: any) => [p.id, p]));
     const quizMap = new Map((quizResult.data || []).map((q: any) => [q.id, q]));
     const enrichedAttempts = (attempts || []).map((attempt: any) => ({
       ...attempt,
+      total: questionCounts.get(attempt.quiz_id) || 0,
       profiles: profileMap.get(attempt.user_id) || null,
       quizzes: quizMap.get(attempt.quiz_id) || null
     }));

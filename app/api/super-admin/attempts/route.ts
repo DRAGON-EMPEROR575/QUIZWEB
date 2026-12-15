@@ -8,7 +8,7 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json(); const id = String(body.id || '');
     const score = Number(body.score); const total = Number(body.total);
     if (!id || !Number.isInteger(score) || !Number.isInteger(total) || total < 1 || score < 0 || score > total) return NextResponse.json({ error: 'Enter a valid report ID, score and total.' }, { status: 400 });
-    const { error } = await auth.db.from('quiz_attempts').update({ score, total }).eq('id', id);
+    const { error } = await auth.db.from('quiz_attempts').update({ score }).eq('id', id);
     if (error) return NextResponse.json({ error: 'Could not update report.' }, { status: 500 });
     return NextResponse.json({ ok: true, message: 'Report updated.' });
   } catch { return NextResponse.json({ error: 'Invalid report update.' }, { status: 400 }); }

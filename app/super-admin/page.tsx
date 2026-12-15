@@ -26,6 +26,30 @@ const initials = (name: string) => (name || "ST").trim().split(/\s+/).slice(0, 2
 const percent = (a: Attempt) => a.total > 0 ? Math.round(a.score / a.total * 100) : 0;
 const dateLabel = (value: string) => new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 
+
+function SuperAdminSection({section,session,data,setData,error,setError,notice,setNotice,inviteEmail,setInviteEmail,inviteName,setInviteName,inviteBusy,setInviteBusy}:any) {
+  const titles:any={overview:"Super Admin Dashboard",quizzes:"Quiz Management",admins:"Admin Management",dragon:"Dragon Conversations",analytics:"System Analytics",settings:"Settings",activity:"Activity Logs"};
+  const token=session?.access_token;
+  useEffect(()=>{
+    let alive=true;
+    const endpoint=section==="admins"?"/api/super-admin/admins":section==="quizzes"?"/api/super-admin/quizzes":section==="dragon"?"/api/super-admin/dragon-messages":"/api/super-admin/overview";
+    fetch(endpoint,{headers:{Authorization:`Bearer ${token}`},cache:"no-store"}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||"Could not load this section.");if(!alive)return;setData(section==="admins"?d.admins||[]:section==="quizzes"?d.quizzes||[]:section==="dragon"?d.messages||[]:section==="overview"||section==="analytics"||section==="activity"?d.attempts||[]:[]);}).catch(e=>alive&&setError(e.message));
+    return()=>{alive=false};
+  },[section,token,setData,setError]);
+  async function invite(e:any){e.preventDefault();setInviteBusy(true);setNotice("");setError("");try{const r=await fetch("/api/super-admin/admins",{method:"POST",headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},body:JSON.stringify({email:inviteEmail,full_name:inviteName})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Invitation failed.");setNotice(d.message||"Invitation sent.");setInviteEmail("");setInviteName("");const list=await fetch("/api/super-admin/admins",{headers:{Authorization:`Bearer ${token}`}}).then(x=>x.json());setData(list.admins||[]);}catch(e:any){setError(e.message)}finally{setInviteBusy(false)}}
+  async function removeAdmin(id:string){if(!confirm("Remove administrator privileges from this account?"))return;const r=await fetch("/api/super-admin/admins",{method:"DELETE",headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},body:JSON.stringify({user_id:id})});const d=await r.json();if(!r.ok)setError(d.error||"Could not remove administrator.");else{setNotice(d.message);setData((old:any[])=>old.filter(x=>x.id!==id));}}
+  return <section className="rd-section-view">
+    <div className="rd-heading"><div className="rd-heading-icon"><Sparkles/></div><div><h1>{titles[section]||"Super Admin"}</h1><p>Manage and monitor the R — DRAGON platform</p></div><span className="rd-super-pill"><Crown size={14}/> Super Admin Access</span></div>
+    {error&&<div className="rd-error"><b>Action failed</b><span>{error}</span></div>}
+    {notice&&<div className="rd-success">{notice}</div>}
+    {section==="admins"&&<><section className="rd-panel rd-section-panel"><h2>Invite an administrator</h2><form className="rd-invite-form" onSubmit={invite}><input type="text" placeholder="Full name" value={inviteName} onChange={e=>setInviteName(e.target.value)}/><input type="email" required placeholder="Email address" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)}/><button className="rd-btn primary" disabled={inviteBusy}>{inviteBusy?"Sending…":"Send invitation"}</button></form><p className="rd-help">Email delivery depends on the SMTP provider configured in Supabase Authentication.</p></section><section className="rd-panel rd-section-panel"><h2>Administrators ({data.length})</h2>{data.map((a:any)=><div className="rd-data-row" key={a.id}><div><b>{a.full_name||"Administrator"}</b><small>{a.email}</small></div><button className="rd-btn ghost" onClick={()=>removeAdmin(a.id)}>Remove access</button></div>)}{!data.length&&<p className="rd-empty-block">No administrators found.</p>}</section></>}
+    {section==="quizzes"&&<section className="rd-panel rd-section-panel"><h2>Published and draft quizzes ({data.length})</h2>{data.map((q:any)=><div className="rd-data-row" key={q.id}><div><b>{q.title}</b><small>{q.duration_minutes} minutes · {q.published?"Published":"Draft"}</small></div><span className="rd-role">{q.published?"Live":"Draft"}</span></div>)}{!data.length&&<p className="rd-empty-block">No quizzes found.</p>}</section>}
+    {section==="dragon"&&<section className="rd-panel rd-section-panel"><h2>Recent Dragon messages ({data.length})</h2>{data.map((m:any)=><div className="rd-data-row" key={m.id}><div><b>{m.profile?.full_name||m.profile?.email||"Unknown account"} · {m.role}</b><small>{m.content}</small></div><time>{m.created_at?new Date(m.created_at).toLocaleString():""}</time></div>)}{!data.length&&<p className="rd-empty-block">No Dragon messages found. Confirm the L-DRAGO migration is installed.</p>}</section>}
+    {(section==="overview"||section==="analytics"||section==="activity")&&<section className="rd-panel rd-section-panel"><h2>{section==="activity"?"Latest quiz activity":"Quiz performance data"}</h2><div className="rd-mini-stats"><div><b>{data.length}</b><small>Attempts loaded</small></div><div><b>{data.filter((a:any)=>a.total>0).length}</b><small>Scored attempts</small></div><div><b>{data.length?Math.round(data.reduce((n:number,a:any)=>n+(a.total?100*a.score/a.total:0),0)/data.length)+"%":"—"}</b><small>Average score</small></div></div>{data.slice(0,30).map((a:any)=><div className="rd-data-row" key={a.id}><div><b>{a.profiles?.full_name||a.profiles?.email||"Student attempt"}</b><small>{a.quizzes?.title||"Quiz"} · {a.score}/{a.total||"?"}</small></div><time>{a.created_at?new Date(a.created_at).toLocaleString():""}</time></div>)}</section>}
+    {section==="settings"&&<section className="rd-panel rd-section-panel"><h2>Platform configuration</h2><div className="rd-data-row"><div><b>Supabase connection</b><small>Server-side connection is required for admin operations.</small></div><span className="rd-role">Protected</span></div><div className="rd-data-row"><div><b>Invitation email</b><small>Configure a verified SMTP sender in Supabase Authentication → SMTP Settings.</small></div></div><div className="rd-data-row"><div><b>Super Admin role</b><small>Controlled by server-side SUPER_ADMIN_EMAIL and database profile role.</small></div></div></section>}
+  </section>;
+}
+
 export default function SuperAdminDashboard() {
   const [session, setSession] = useState<Session | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
@@ -38,6 +62,13 @@ export default function SuperAdminDashboard() {
   const [selected, setSelected] = useState<Student | null>(null);
   const [mobileNav, setMobileNav] = useState(false);
   const [lastUpdated, setLastUpdated] = useState("");
+  const [activeSection, setActiveSection] = useState("students");
+  const [sectionData, setSectionData] = useState<any[]>([]);
+  const [sectionError, setSectionError] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteName, setInviteName] = useState("");
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [sectionNotice, setSectionNotice] = useState("");
 
   const load = useCallback(async (activeSession: Session) => {
     setLoading(true); setError("");
@@ -117,14 +148,12 @@ export default function SuperAdminDashboard() {
       <div className="rd-brand"><img src="/dragon-emblem.png" alt="R Dragon"/><span><b>R — DRAGON</b><small>THE ARENA OF KNOWLEDGE</small></span><button className="rd-mobile-close" onClick={() => setMobileNav(false)}><X/></button></div>
       <div className="rd-access"><Crown size={21}/><span><b>Super Admin Portal</b><small>Full Access Mode</small></span></div>
       <nav className="rd-nav">
-        <a href="/"><LayoutDashboard/>Dashboard</a>
-        <a className="active" href="/super-admin"><Users/>Student Records</a>
-        <a href="/#admin"><Trophy/>Quiz Management</a>
-        <a href="/#admin"><Shield/>Admin Management</a>
-        <a href="/#admin"><Sparkles/>Dragon Conversations</a>
-        <a href="/#admin"><BarChart3/>System Analytics</a>
-        <a href="/#admin"><Settings/>Settings</a>
-        <a href="/#admin"><History/>Activity Logs</a>
+        {[
+          ["overview","Dashboard",<LayoutDashboard/>],["students","Student Records",<Users/>],
+          ["quizzes","Quiz Management",<Trophy/>],["admins","Admin Management",<Shield/>],
+          ["dragon","Dragon Conversations",<Sparkles/>],["analytics","System Analytics",<BarChart3/>],
+          ["settings","Settings",<Settings/>],["activity","Activity Logs",<History/>]
+        ].map(([key,label,icon]: any) => <button key={key} className={activeSection===key?"active":""} onClick={()=>{setActiveSection(key);setMobileNav(false);setSectionNotice("");setSectionError("");}}>{icon}{label}</button>)}
       </nav>
       <div className="rd-total"><span>Total Users</span><b>{students.length.toLocaleString("en-IN")}</b><Users/></div>
       <div className="rd-campus"><div className="rd-campus-glow"/><b>RAMCO INSTITUTE</b><small>OF TECHNOLOGY</small></div>
@@ -139,6 +168,7 @@ export default function SuperAdminDashboard() {
       </header>
 
       <div className="rd-content">
+        {activeSection === "students" ? <>
         <div className="rd-heading"><div className="rd-heading-icon"><Users/></div><div><h1>Student Records</h1><p>View registered students, quiz performance and activity</p></div><span className="rd-super-pill"><Crown size={14}/> Super Admin Access</span></div>
         {error && <div className="rd-error"><b>Student records unavailable</b><span>{error}</span><small>Confirm that the Super Admin account is active and the Supabase schema migrations have been applied.</small></div>}
         <div className="rd-stats">
@@ -174,6 +204,7 @@ export default function SuperAdminDashboard() {
         </div>
         <footer className="rd-footer"><span>R — DRAGON &nbsp; | &nbsp; Ramco Institute of Technology</span><span>Learn&nbsp; • &nbsp;Quiz&nbsp; • &nbsp;Excel</span></footer>
         {lastUpdated && <div className="rd-updated"><CalendarDays size={12}/> Updated {lastUpdated}</div>}
+        </> : <SuperAdminSection section={activeSection} session={session} data={sectionData} setData={setSectionData} error={sectionError} setError={setSectionError} notice={sectionNotice} setNotice={setSectionNotice} inviteEmail={inviteEmail} setInviteEmail={setInviteEmail} inviteName={inviteName} setInviteName={setInviteName} inviteBusy={inviteBusy} setInviteBusy={setInviteBusy} />}
       </div>
     </section>
 

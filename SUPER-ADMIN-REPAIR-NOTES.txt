@@ -1,0 +1,18 @@
+R — DRAGON Super Admin repair notes
+
+Changes in this update:
+- Student-records API no longer selects quiz_attempts.total. It derives each attempt's denominator from the number of rows in public.questions for that quiz.
+- Report score updates no longer try to write the missing quiz_attempts.total column.
+- Sidebar items now switch to working Super Admin sections instead of all pointing to /#admin.
+- Added protected list endpoints for administrators and quizzes.
+- Admin invitation now promotes an existing profile when the email is already registered. For new accounts, Supabase invitation errors are returned with diagnostic context.
+- Personal AI close button remains a minimize action; component state is preserved while hidden.
+- Super Admin loading screen uses viewport-aware sizing.
+
+External configuration still required:
+1. Vercel must contain NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, and SUPER_ADMIN_EMAIL.
+2. For new invitation emails, configure a verified SMTP sender in Supabase Dashboard > Authentication > SMTP Settings and ensure the deployed site URL is allowed under Auth URL Configuration.
+3. The project database must have profiles, quizzes, questions, quiz_attempts, and (for Dragon Conversations) dragon_messages tables. Apply the migrations in /supabase if missing.
+
+Validation:
+- TypeScript parser was run, but a full Next.js build could not be completed because dependencies could not be installed in this environment. Deploy and inspect Vercel Build Logs before treating it as production-verified.
