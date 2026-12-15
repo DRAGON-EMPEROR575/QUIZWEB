@@ -31,10 +31,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, message: 'Existing account promoted to administrator. No invitation email was needed.' });
     }
 
-    const redirectTo = process.env.NEXT_PUBLIC_SITE_URL;
+    // New administrators must finish onboarding by setting their own password.
+    // Use the current request origin so preview and production deployments redirect correctly.
+    const redirectTo = `${req.nextUrl.origin}/set-password`;
     const { data, error } = await auth.db.auth.admin.inviteUserByEmail(email, {
       data: { full_name: fullName },
-      ...(redirectTo ? { redirectTo } : {})
+      redirectTo
     });
     if (error || !data.user) {
       console.error('Admin invitation failed:', error?.message);
@@ -48,7 +50,7 @@ export async function POST(req: NextRequest) {
       id: data.user.id, email, role: 'admin', full_name: fullName
     }, { onConflict: 'id' });
     if (roleError) return NextResponse.json({ error: 'Invitation sent, but the admin role could not be assigned. Contact the Super Admin to repair this account.' }, { status: 500 });
-    return NextResponse.json({ ok: true, message: 'Administrator invitation sent.' });
+    return NextResponse.json({ ok: true, message: 'Administrator invitation sent. The recipient can accept it and set their password using the email link.' });
   } catch (e: any) { return NextResponse.json({ error: e?.message || 'Invalid invitation request.', diagnostic: 'INVITE_REQUEST_ERROR' }, { status: 400 }); }
 }
 
