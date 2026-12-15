@@ -1,0 +1,18 @@
+R — DRAGON update notes
+
+1. L-DRAGO minimize fix
+- Both DragonAssistant component copies now restore the floating launcher when the panel is minimized.
+- The X control minimizes the panel rather than cancelling the component or removing the launcher.
+- Reopen using the floating Dragon button.
+
+2. Student Daily Dragon Quest
+- Added a daily practice card to the student dashboard.
+- Selects one published quiz as the featured daily mission.
+- Awards derived XP: 10 XP per correct answer plus 20 XP per completed quiz attempt.
+- Displays rank, XP progress, and practice-day streak.
+- XP and streak are calculated from saved quiz attempts, so they follow the student's account across devices.
+- No new database table or migration is required.
+
+Validation
+- Checked JSX/TypeScript parsing with the globally available TypeScript compiler; the only reported errors were missing project dependencies/types because npm install did not complete in this environment.
+- A full Next.js production build was not completed. Run npm install and npm run build before deployment.
