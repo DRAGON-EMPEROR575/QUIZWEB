@@ -33,7 +33,7 @@ export default function SetPasswordPage() {
         if (!alive) return;
         if (error) setNotice(error.message);
         setValid(!!data.session);
-        if (!data.session) setNotice('This link is invalid or has expired. Ask the Super Admin to send a new link.');
+        if (!data.session) setNotice('This link is invalid or has expired. Request a new one from the sign-in page using “Forgot password?”.');
         setReady(true);
       });
       const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
@@ -58,7 +58,7 @@ export default function SetPasswordPage() {
       const { error } = await getSupabase().auth.updateUser({ password });
       if (error) throw error;
       setSuccess(true);
-      setNotice('Your password has been saved. Opening your administrator dashboard…');
+      setNotice('Your password has been saved. Taking you to your dashboard…');
       window.setTimeout(() => { window.location.assign('/'); }, 1200);
     } catch (e: any) {
       setNotice(e.message || 'Could not save your password. Please try again.');
@@ -72,8 +72,8 @@ export default function SetPasswordPage() {
       <div className="set-password-icon"><LockKeyhole size={25} /></div>
       <div className="eyebrow">{resetMode ? "ACCOUNT RECOVERY" : "ADMINISTRATOR INVITATION"}</div>
       <h1>{resetMode ? <>Reset your <em>password.</em></> : <>Set your <em>password.</em></>}</h1>
-      <p className="set-password-intro">{resetMode ? "Create a new secure password for your R — DRAGON administrator account." : "Welcome to R — DRAGON. Create a secure password to activate your administrator account."}</p>
-      {!ready ? <p className="set-password-status">Verifying your invitation…</p> : valid && !success ? <form onSubmit={savePassword} className="set-password-form">
+      <p className="set-password-intro">{resetMode ? "Choose a new secure password for your R — DRAGON account." : "Welcome to R — DRAGON. Create a secure password to activate your administrator account."}</p>
+      {!ready ? <p className="set-password-status">{resetMode ? 'Verifying your reset link…' : 'Verifying your invitation…'}</p> : valid && !success ? <form onSubmit={savePassword} className="set-password-form">
         <label>New password<div className="set-password-input"><input type={showPassword ? 'text' : 'password'} value={password} onChange={e=>setPassword(e.target.value)} minLength={8} autoComplete="new-password" placeholder="At least 8 characters" required /><button type="button" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={17}/> : <Eye size={17}/>}</button></div></label>
         <label>Confirm password<input type="password" value={confirm} onChange={e=>setConfirm(e.target.value)} minLength={8} autoComplete="new-password" placeholder="Enter the password again" required /></label>
         <button className="primary-button wide" disabled={busy}>{busy ? 'Saving password…' : resetMode ? 'Reset password and continue' : 'Save password and continue'} <ArrowRight size={16}/></button>

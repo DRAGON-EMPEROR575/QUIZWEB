@@ -16,3 +16,8 @@ External configuration still required:
 
 Validation:
 - TypeScript parser was run, but a full Next.js build could not be completed because dependencies could not be installed in this environment. Deploy and inspect Vercel Build Logs before treating it as production-verified.
+
+--- Forgot password (added) ---
+The login page now has "Forgot password?" -> emails a reset link (supabase.auth.resetPasswordForEmail) that opens /set-password?mode=reset.
+Required in Supabase Dashboard > Authentication > URL Configuration: add  https://YOUR_SITE/set-password  (or https://YOUR_SITE/**) to Redirect URLs,
+and set NEXT_PUBLIC_SITE_URL in Vercel. Reset emails need working SMTP (Authentication > SMTP Settings) beyond Supabase's low default email limit.
